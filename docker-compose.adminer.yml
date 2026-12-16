@@ -4,11 +4,19 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:9304:8080"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.mercantec-data-studio.rule=Host(`${ML_ADMIN_HOST:?required}`)"
+      - "traefik.http.routers.mercantec-data-studio.entrypoints=web"
+      - "traefik.http.routers.mercantec-data-studio.service=mercantec-data-studio"
+      - "traefik.http.services.mercantec-data-studio.loadbalancer.server.port=8080"
     environment:
       AUTH_ISSUER: ${AUTH_ISSUER:?required}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:?required}
       AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:?required}
       PUBLIC_ORIGIN: https://${ML_ADMIN_HOST:?required}
+      LEGACY_HOST: ${ML_LEGACY_HOST:-}
       ML_DATABASE_HOST: ${ML_DATABASE_HOST:?required}
     extra_hosts:
       pg-lab.mercantec.tech: ${ML_LAB_IP:?required}
@@ -16,27 +24,15 @@ services:
     volumes:
       - ${ML_PORTAL_DIR:?required}/state:/state
       - ${ML_PORTAL_DIR:?required}/catalog.password:/run/ml/catalog.password:ro
+      - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
+      - ${ML_PORTAL_DIR:?required}/demo-ca.crt:/etc/ml/demo-ca.crt:ro
+      - ${ML_PORTAL_DIR:?required}/studio:/run/ml/credentials:ro
     networks:
       dev:
         ipv4_address: ${ML_ADMIN_DEV_IP:?required}
       prod:
         ipv4_address: ${ML_ADMIN_PROD_IP:?required}
-  adminer:
-    build: ./ops/adminer
-    restart: unless-stopped
-    network_mode: service:gate
-    depends_on:
-      gate:
-        condition: service_started
-        restart: true
-    environment:
-      PUBLIC_HOST: ${ML_ADMIN_HOST:?required}
-      PGSSLMODE: verify-full
-      PGSSLROOTCERT: /etc/ml/ca.crt
-    volumes:
-      - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
-      - ${ML_PORTAL_DIR:?required}/demo-ca.crt:/etc/ml/demo-ca.crt:ro
-      - ${ML_PORTAL_DIR:?required}/credentials:/run/ml/credentials:ro
+      dokploy-network: {}
 networks:
   dev:
     external: true
@@ -44,3 +40,5 @@ networks:
   prod:
     external: true
     name: ${ML_PROD_NETWORK:?required}
+  dokploy-network:
+    external: true

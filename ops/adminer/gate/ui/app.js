@@ -1,241 +1,157 @@
-"use strict";
+import './style.css'
+import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,confirmAction,failed,invoke} from './common.js'
+import {workspace} from './workspace.js'
 
-const $ = id => document.getElementById(id);
-const adminPage = location.pathname.replace(/\/$/, "") === "/admin";
-const params = new URLSearchParams(location.search);
-let me, grants = [], matches = [], searchTimer, searchRequest, saving = false;
-
-function el(tag, text, className) {
-    const node = document.createElement(tag);
-    if (text != null) node.textContent = text;
-    if (className) node.className = className;
-    return node;
+let me, cleanup, directoryRequest, catTimer
+const root=$('root')
+const query=()=>new URLSearchParams(location.search)
+const route=(path,params={})=>{
+ const url=new URL(path,location.origin)
+ for(const [k,v] of Object.entries(params))if(v!=null&&v!=='')url.searchParams.set(k,v)
+ history.pushState({},'',url)
+ render()
 }
-
-function databaseUrl(db) {
-    return "/db/" + encodeURIComponent(db.id) + "/";
+function filters(changes){
+ const u=new URL(location.href)
+ for(const [key,val] of Object.entries(changes))if(val)u.searchParams.set(key,val);else u.searchParams.delete(key)
+ history.replaceState({},'',u)
 }
-
-function filterUrl(key, value) {
-    const url = new URL(location.href);
-    if (value) url.searchParams.set(key, value);
-    else url.searchParams.delete(key);
-    history.replaceState(null, "", url);
+const initial=name=>name?.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()||'–'
+function chooseDb(next){
+ const term=input('Søg i databaser')
+ const result=h('div','stack')
+ function update(){
+  const list=me.databases.filter(d=>[d.name,d.database,d.port].join(' ').toLowerCase().includes(term.value.toLowerCase()))
+  result.replaceChildren(...list.map(d=>button(friendly(d),'Database',()=>{$('dialog').close();next(d)},'pick')))
+  if(!list.length)result.append('Ingen databaser fundet.')
+ }
+ term.oninput=update;update()
+ dialog('Vælg database',[term,result])
 }
-
-async function api(url, body, signal) {
-    const headers = { "X-Portal": "1" };
-    const options = { headers, signal, cache: "no-store" };
-    if (body !== undefined) {
-        options.method = "POST";
-        headers["Content-Type"] = "application/json";
-        options.body = JSON.stringify(body);
-    }
-    const response = await fetch(url, options);
-    if (response.status === 401 || response.redirected) {
-        location.replace("/");
-        throw new Error("Sessionen er udløbet. Log ind igen.");
-    }
-    if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.error || (response.status === 403 ?
-            "Du har ikke adgang til denne handling." : "Der opstod en fejl. Prøv igen."));
-    }
-    return response.status === 204 ? null : response.json();
+async function logout(){
+ await api('/auth/logout',{})
+ sessionStorage.clear()
+ location.replace('/signed-out')
 }
-
-function showError(error) {
-    $("status").textContent = error instanceof TypeError ?
-        "Kunne ikke hente data. Tjek forbindelsen og prøv igen." : error.message;
+function render(){
+ cleanup?.();cleanup=null;directoryRequest?.abort();clearTimeout(catTimer)
+ const p=query(), admin=location.pathname==='/admin'&&me.admin
+ const db=me.databases.find(x=>x.id===p.get('db'))
+ const sql=!admin&&p.get('view')==='sql'
+ const home=()=>route('/')
+ const openSql=d=>route('/',{db:d.id,view:'sql'})
+ $('top').replaceChildren(h('div','topinner',
+  h('a',{href:'/',class:'brand','aria-label':'Mercantec Data Studio'},icon('Database',23),h('span','', 'Data Studio'),h('small','', 'Mercantec')),
+  h('nav',{'aria-label':'Hovedmenu'},
+   button('Databaser','Layers3',home,!admin&&!sql?'active':''),
+   me.databases.length>0&&button('SQL-editor','SquareTerminal',()=>db?openSql(db):chooseDb(openSql),sql?'active':''),
+   me.admin&&button('Adgang','Users',()=>route('/admin',{db:db?.id}),admin?'active':'')),
+  h('div','account',h('span','avatar',initial(me.name)),h('div','who',me.name,me.admin&&h('small','muted','Administrator')),
+   button('','LogOut',logout,'quiet','Log ud'))))
+ root.className=(db&&!admin)?'work':'page'
+ root.replaceChildren()
+ if(admin)access(db||me.databases[0])
+ else if(db)cleanup=workspace(root,{me,db,params:p,route,filters,chooseDb})
+ else homePage()
 }
-
-$("logout").addEventListener("click", async () => {
-    $("logout").disabled = true;
-    try {
-        await api("/auth/logout", {});
-        location.replace("/signed-out");
-    } catch (error) {
-        showError(error);
-        $("logout").disabled = false;
-    }
-});
-
-function renderCatalog() {
-    const text = $("filter").value.trim().toLocaleLowerCase("da");
-    const rows = me.databases.filter(db =>
-        [db.name, db.database, db.host, db.port, db.access].join(" ").toLocaleLowerCase("da").includes(text));
-    $("rows").replaceChildren(...rows.map(db => {
-        const row = el("tr");
-        const title = el("th", db.name);
-        title.scope = "row";
-        title.append(el("code", db.database));
-        const address = el("td", db.host);
-        address.append(el("code", "Port " + db.port));
-        const access = el("td", db.access);
-        const actions = el("td", null, "actions");
-        if (me.admin) {
-            const manage = el("a", "Adgang");
-            manage.href = "/admin?db=" + encodeURIComponent(db.id);
-            manage.setAttribute("aria-label", "Administrer adgang til " + db.name);
-            actions.append(manage);
-        }
-        const open = el("a", "Åbn", "action");
-        open.href = databaseUrl(db);
-        open.setAttribute("aria-label", "Åbn " + db.name + " i Adminer");
-        actions.append(open);
-        row.append(title, address, access, actions);
-        return row;
-    }));
-    $("rows").closest("table").hidden = !rows.length;
-    $("noRows").hidden = !!rows.length;
-    $("noRows").textContent = rows.length ? "" : me.databases.length ?
-        "Ingen databaser matcher søgningen. Prøv et andet navn eller portnummer." :
-        "Du har endnu ikke adgang til nogen databaser. Kontakt en administrator.";
+function homePage(){
+ const p=query(),term=input('Søg efter navn, database eller port',p.get('q')||'',{type:'search'})
+ const store='studio-stars:'+me.sub
+ const stars=new Set(JSON.parse(sessionStorage.getItem(store)||'[]'))
+ let sort=p.get('sort')||'default',group=p.get('group')||'all'
+ const groups=h('div','tabs'),list=h('div','panel catalog')
+ const change=(x)=>{group=x;filters({group:x==='all'?'':x});update()}
+ const count=h('span','count',me.databases.length)
+ function update(){
+  groups.replaceChildren(...[['all','Alle'],['stars','Favoritter'],['projects','Projekter'],['lab','Lab']].map(([key,title])=>
+   button(title,key==='stars'?'Star':null,()=>change(key),group===key?'active':'')))
+  const dbs=me.databases.filter(d=>[d.name,d.host,d.port,d.database].join(' ').toLowerCase().includes(term.value.toLowerCase().trim())&&
+   (group==='all'||(group==='stars'?stars.has(d.id):group==='lab'?d.id.startsWith('lab-'):!d.id.startsWith('lab-'))))
+  if(sort==='name')dbs.sort((a,b)=>friendly(a).localeCompare(friendly(b),'da'))
+  if(sort==='port')dbs.sort((a,b)=>a.port-b.port)
+  if(sort==='default')dbs.sort((a,b)=>Number(stars.has(b.id))-Number(stars.has(a.id)))
+  count.textContent=dbs.length
+  if(!dbs.length){list.replaceChildren(empty(me.databases.length?'Ingen match':'Ingen tildelte databaser',
+   me.databases.length?'Skift filter, eller prøv en anden søgning.':'Bed en administrator om at tildele dig adgang.',
+   me.databases.length>0&&button('Nulstil filtre','RotateCw',()=>{term.value='';filters({q:''});change('all')})));return}
+  list.replaceChildren(grid(['Database','PostgreSQL-vært','Port','Adgang',h('span','sr','Handlinger')],dbs.map(d=>{
+   const open=()=>route('/',{db:d.id})
+   const name=friendly(d)
+   const star=button('','Star',()=>{if(stars.has(d.id))stars.delete(d.id);else stars.add(d.id)
+    sessionStorage.setItem(store,JSON.stringify([...stars])); update()},'quiet fav '+(stars.has(d.id)?'on':''),(stars.has(d.id)?'Fjern fra favoritter, ':'Føj til favoritter, ')+name)
+   star.setAttribute('aria-pressed',String(stars.has(d.id)))
+   return h('tr',{onclick:e=>{if(!e.target.closest('button'))open()}},
+    h('td','',h('div','identity',star,badge(d),h('div','name',button(name,null,open,'textlink'),h('small','muted',name===d.database?'Postgres Lab':d.database)))),
+    h('td','host',d.host),h('td','',h('code','port',d.port)),h('td','',right(d)),
+    h('td','',h('div','actions end',me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
+     button('','SquareTerminal',()=>route('/',{db:d.id,view:'sql'}),'quiet','SQL-editor til '+name),
+     button('','ChevronRight',open,'quiet','Åbn '+name))))
+  }),'catalogTable'))
+ }
+ term.oninput=()=>{filters({q:term.value});update()}
+ root.append(h('section','headline',h('div','',h('h1','', 'Databaser',count),h('p','muted','Vælg en forbindelse for at se tabeller, redigere data eller skrive SQL.')),
+ h('div','actions',button('','RotateCw',start,'','Opdater databaser'),me.databases.length>0&&button('Ny forespørgsel','Plus',()=>chooseDb(d=>route('/',{db:d.id,view:'sql'})),'primary'))))
+ if(me.labUnavailable)root.append(h('p','warning','Ingen aktive Lab-databaser blev fundet.'))
+ root.append(h('div','line tools',groups,h('div','actions',h('div','search',icon('Search'),term),
+ select([['default','Standard'],['name','Navn'],['port','Port']],sort,'Sortering',s=>{sort=s;filters({sort});update()}))),list)
+ update()
 }
-
-function database() {
-    return me.databases.find(db => db.id === $("target").value);
+function access(db){
+ if(!db){root.append(empty('Ingen databaser','Kataloget er tomt. Prøv at hente databaserne igen.',button('Opdater','RotateCw',start)));return}
+ const chooser=select(me.databases.map(d=>[d.id,friendly(d)+' ('+d.port+')']),db.id,'Database',id=>route('/admin',{db:id}))
+ const people=h('div','stack',loading()),results=h('div','stack')
+ const search=input('Søg efter navn eller e-mail','',{type:'search'})
+ const notice=h('p','muted','Skriv mindst to tegn for at søge i Mercantec Auth.')
+ let grants=[],matches=[],busy=false,ready=false
+ root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Administratorer i Mercantec Auth har adgang til alle databaser.'))),
+ h('div','line panel context',h('div','actions',badge(db),chooser,right(db)),button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id}))),
+ h('div','split',h('section','panel pad',h('h2','', 'Giv adgang'),h('div','search',icon('Search'),search),notice,results),
+ h('section','panel pad',h('h2','', 'Tildelte adgange'),people)))
+ function row(user,grant){
+  const id=user.id||user.userId,name=user.displayName||user.email||id
+  const granted=grants.some(g=>g.userId===id)
+  const act=async()=>{
+   if(busy||!ready)return
+   busy=true;draw()
+   try{
+    await api('/api/grants',{databaseId:db.id,userId:id,grant})
+    if(grant)grants.push({...user,userId:id})
+    else grants=grants.filter(g=>g.userId!==id)
+    toast(grant?'Adgang tilføjet':'Adgang fjernet')
+   } finally {busy=false;draw()}
+  }
+  const b=button(grant?'Giv adgang':'Fjern',grant?'UserPlus':'X',()=>confirmAction(
+   grant?'Giv adgang?':'Fjern adgang?',name+' får '+(grant?db.access.toLowerCase()+' til ':'ikke længere særskilt adgang til ')+friendly(db)+'.',act,grant?'Giv adgang':'Fjern'),grant?'':'quiet')
+  b.disabled=busy||!ready
+  return h('div','person',h('span','avatar',initial(name)),h('div','name',name,h('small','muted',user.email)),grant&&granted?h('span','muted','Har adgang'):b)
+ }
+ function draw(){
+  people.replaceChildren(...(grants.length?grants.map(u=>row(u,false)):[empty('Ingen tildelinger','Søg efter en bruger for at dele denne database.')]))
+  results.replaceChildren(...matches.map(u=>row(u,true)))
+ }
+ async function load(){
+  try{grants=(await api('/api/grants')).filter(g=>g.databaseId===db.id);ready=true;draw()}
+  catch(e){people.replaceChildren(failed(e,load))}
+ }
+ search.oninput=()=>{
+  const text=search.value.trim()
+  directoryRequest?.abort();clearTimeout(catTimer);matches=[];results.replaceChildren()
+  if(text.length<2){notice.textContent='Skriv mindst to tegn.';return}
+  notice.textContent='Søger…'
+  const ctrl=directoryRequest=new AbortController()
+  catTimer=setTimeout(async()=>{
+   try{matches=await api('/api/users?q='+encodeURIComponent(text),undefined,ctrl.signal)
+    if(ctrl.signal.aborted)return
+    notice.textContent=matches.length?'':'Ingen brugere fundet.';draw()
+   }catch(e){if(!ctrl.signal.aborted)notice.textContent=e.message}
+  },260)
+ }
+ load()
 }
-
-function personRow(user, current, grant) {
-    const id = grant ? user.id : user.userId;
-    const label = user.displayName || user.email || id;
-    const row = el("li");
-    const identity = el("div", label);
-    if (user.email && user.email !== label) identity.append(el("small", user.email));
-    row.append(identity);
-    if (grant && current.some(g => g.userId === id)) {
-        row.append(el("span", "Har adgang", "muted"));
-    } else {
-        const button = el("button", grant ? "Giv adgang" : "Fjern", grant ? "action" : "remove");
-        button.type = "button";
-        button.disabled = saving;
-        button.setAttribute("aria-label", (grant ? "Giv adgang til " : "Fjern adgang for ") + label);
-        button.addEventListener("click", () => changeAccess(id, label, grant));
-        row.append(button);
-    }
-    return row;
+async function start(){
+ try{me=await api('/api/me');render()}
+ catch(e){root.replaceChildren(failed(e,start))}
 }
-
-function renderGrants() {
-    const db = database();
-    const current = grants.filter(g => g.databaseId === db.id);
-    $("level").textContent = db.access;
-    $("open").href = databaseUrl(db);
-    $("people").replaceChildren(...current.map(user => personRow(user, current, false)));
-    $("noPeople").hidden = current.length > 0;
-    $("results").replaceChildren(...matches.map(user => personRow(user, current, true)));
-}
-
-async function changeAccess(userId, label, grant) {
-    const db = database();
-    if (saving || (!grant && !confirm("Fjern adgangen til " + db.name + " for " + label + "?"))) return;
-    saving = true;
-    $("status").textContent = "";
-    $("notice").textContent = "Gemmer ændringen…";
-    $("permissions").querySelectorAll("button, select, input").forEach(control => control.disabled = true);
-    let committed = false;
-    try {
-        await api("/api/grants", { databaseId: db.id, userId, grant });
-        committed = true;
-        grants = await api("/api/grants");
-        $("notice").textContent = grant ? label + " har nu adgang til " + db.name + "." :
-            "Adgangen til " + db.name + " er fjernet for " + label + ".";
-    } catch (error) {
-        $("notice").textContent = "";
-        if (committed) {
-            $("permissions").hidden = true;
-            return retryPage("Ændringen er gemt. Hent listen igen for at se den.");
-        }
-        showError(error);
-    } finally {
-        saving = false;
-        $("permissions").querySelectorAll("button, select, input").forEach(control => control.disabled = false);
-        renderGrants();
-        if (!$("permissions").hidden) (grant ? $("query") : $("peopleTitle")).focus();
-    }
-}
-
-function search() {
-    clearTimeout(searchTimer);
-    searchRequest?.abort();
-    matches = [];
-    $("results").replaceChildren();
-    const q = $("query").value.trim();
-    if (q.length < 2) {
-        $("hint").textContent = "Skriv mindst to tegn.";
-        return;
-    }
-    $("hint").textContent = "Søger i Mercantec Auth…";
-    const controller = new AbortController();
-    searchRequest = controller;
-    searchTimer = setTimeout(async () => {
-        try {
-            const users = await api("/api/users?q=" + encodeURIComponent(q), undefined, controller.signal);
-            if (controller.signal.aborted) return;
-            matches = users;
-            $("hint").textContent = matches.length ? "" : "Ingen brugere fundet. Prøv en anden søgning.";
-            renderGrants();
-        } catch (error) {
-            if (!controller.signal.aborted)
-                $("hint").textContent = error instanceof TypeError ? "Søgning mislykkedes. Prøv igen." : error.message;
-        }
-    }, 250);
-}
-
-function retryPage(message) {
-    const link = el("a", "Hent igen");
-    link.href = location.href;
-    $("status").replaceChildren(message + " ", link);
-    link.focus();
-}
-
-async function start() {
-    try {
-        me = await api("/api/me");
-        if (me.labUnavailable)
-            $("status").textContent = "Ingen aktive Lab-databaser fundet. Kontrollér Lab-forbindelsen, hvis der mangler en booking.";
-        $("name").textContent = me.name;
-        $("admin").hidden = !me.admin;
-        $("logout").disabled = false;
-        if (adminPage && !me.admin) {
-            location.replace("/");
-            return;
-        }
-        $(adminPage ? "admin" : "home").setAttribute("aria-current", "page");
-        if (adminPage) {
-            document.title = "Adgang | Mercanlink";
-            if (!me.databases.length) throw new Error("Der er ingen databaser at administrere.");
-            grants = await api("/api/grants");
-            for (const db of me.databases)
-                $("target").add(new Option(db.name + " (" + db.port + ")", db.id));
-            if (me.databases.some(db => db.id === params.get("db"))) $("target").value = params.get("db");
-            $("target").addEventListener("change", () => {
-                filterUrl("db", $("target").value);
-                $("status").textContent = $("notice").textContent = "";
-                renderGrants();
-            });
-            $("query").addEventListener("input", search);
-            renderGrants();
-            $("permissions").hidden = false;
-        } else {
-            $("filter").value = params.get("q") || "";
-            $("filter").addEventListener("input", () => {
-                filterUrl("q", $("filter").value);
-                renderCatalog();
-            });
-            renderCatalog();
-            $("catalog").hidden = false;
-        }
-    } catch (error) {
-        showError(error);
-        retryPage($("status").textContent);
-    } finally {
-        $("loading").hidden = true;
-    }
-}
-
-window.addEventListener("pageshow", event => {
-    if (event.persisted) location.reload();
-});
-start();
+addEventListener('popstate',render)
+addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+start()

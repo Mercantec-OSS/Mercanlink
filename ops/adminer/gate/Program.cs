@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
-using Yarp.ReverseProxy.Forwarder;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Caching.Memory;
@@ -15,7 +14,7 @@ var client = builder.Configuration["AUTH_CLIENT_ID"]!;
 var origin = builder.Configuration["PUBLIC_ORIGIN"]!;
 const string cookie = "__Host-ml-gate";
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
-builder.Services.AddHttpForwarder();
+
 builder.Services.AddAuthentication().AddCookie(options =>
 {
     options.Cookie.Name = cookie;
@@ -37,14 +36,9 @@ var catalog = new Catalog(builder.Configuration["ML_DATABASE_HOST"]!, app.Logger
 var grants = new Grants("/state/access.db");
 using var sessions = new MemoryCache(new MemoryCacheOptions { SizeLimit = 4096 });
 using var directory = new DirectoryClient(issuer);
-var proxy = app.Services.GetRequiredService<IHttpForwarder>();
-using var http = new HttpMessageInvoker(new SocketsHttpHandler
-{
-    UseCookies = false, AllowAutoRedirect = false, UseProxy = false
-});
 var js = File.ReadAllText("login.js");
 var html = $"""
-<!doctype html><html lang="da"><meta charset="utf-8"><title>Mercanlink · Adminer</title>
+<!doctype html><html lang="da"><meta charset="utf-8"><title>Mercantec Data Studio</title>
 <body data-issuer="{HtmlEncoder.Default.Encode(issuer)}" data-client="{HtmlEncoder.Default.Encode(client)}">
 <p><span id="status">Logger ind med Mercantec Auth…</span><a href="/" hidden>Prøv igen</a></p>
 <script src="/auth/login.js"></script></body></html>
@@ -52,6 +46,11 @@ var html = $"""
 app.Use(async (ctx, next) =>
 {
     try { await next(); }
+    catch (OperationCanceledException) when (!ctx.Response.HasStarted && !ctx.RequestAborted.IsCancellationRequested)
+    {
+        ctx.Response.StatusCode = 503;
+        await ctx.Response.WriteAsJsonAsync(new {error="Forbindelsen fik timeout. Prøv igen."});
+    }
     catch (HttpRequestException ex) when (!ctx.Response.HasStarted)
     {
         ctx.Response.StatusCode = ex.StatusCode switch
@@ -77,6 +76,11 @@ app.Run(async ctx =>
         res.Headers["X-Content-Type-Options"] = "nosniff";
         return Task.CompletedTask;
     });
+    if (req.Host.Value == builder.Configuration["LEGACY_HOST"] && req.Method is "GET" or "HEAD")
+    {
+        res.Redirect(origin + "/", permanent: false);
+        return;
+    }
     if (req.Host.Value != new Uri(origin).Authority) { res.StatusCode = 400; return; }
     if (req.Method != "GET" && req.Method != "HEAD" &&
         (req.Method != "POST" || req.Headers.Origin != origin)) { res.StatusCode = 403; return; }
@@ -87,8 +91,7 @@ app.Run(async ctx =>
         res.StatusCode = code;
         await res.WriteAsJsonAsync(new {error}, ct);
     }
-    if (!path.StartsWith("/db/", StringComparison.Ordinal))
-        res.Headers["Content-Security-Policy"] = $"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' {issuer}; frame-ancestors 'none'; base-uri 'none'";
+    res.Headers["Content-Security-Policy"] = $"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' {issuer}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
     if (path == "/auth/login.js")
     {
         res.ContentType = "text/javascript; charset=utf-8";
@@ -136,9 +139,9 @@ app.Run(async ctx =>
         await res.WriteAsync(html);
         return;
     }
-    if (path is "/ui/app.js" or "/ui/style.css")
+    if (Regex.IsMatch(path, @"\A/ui/(?:app\.js|app\.css|[a-zA-Z0-9._-]+\.woff2)\z"))
     {
-        res.ContentType = path.EndsWith(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8";
+        res.ContentType = Path.GetExtension(path) switch { ".js" => "text/javascript; charset=utf-8", ".woff2" => "font/woff2", _ => "text/css; charset=utf-8" };
         await res.SendFileAsync(path[1..],ct);
         return;
     }
@@ -152,6 +155,21 @@ app.Run(async ctx =>
         await res.SendFileAsync("ui/index.html",ct);
         return;
     }
+    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import)\z");
+    if (databaseRequest.Success)
+    {
+        var id = databaseRequest.Groups[1].Value;
+        var action = databaseRequest.Groups[2].Value;
+        if (req.Method != "POST" || req.Headers["X-Portal"] != "1" ||
+            (!admin && !grants.List(actor.Sub).Contains((actor.Sub,id))))
+        { await Error(403, "Du har ikke adgang til databasen."); return; }
+        var db = (await catalog.Get(ct)).SingleOrDefault(t => t.Id == id);
+        if (db == null) { await Error(404, "Databasen er ikke tilgængelig."); return; }
+        app.Logger.LogInformation("Studio {Subject} {Database} {Operation}", actor.Sub, db.Id, action);
+        if (action is "export" or "import") await Transfer.Handle(ctx, db, action);
+        else await Database.Handle(ctx, db, action);
+        return;
+    }
     if (path.StartsWith("/api/"))
     {
         if (req.Headers["X-Portal"] != "1" || (path != "/api/me" && !admin))
@@ -160,7 +178,7 @@ app.Run(async ctx =>
         {
             var allowed = grants.List(actor.Sub);
             var all = await catalog.Get(ct);
-            await res.WriteAsJsonAsync(new { actor.Name, admin,
+            await res.WriteAsJsonAsync(new { actor.Name, actor.Sub, admin,
                 databases = all.Where(t => admin || allowed.Contains((actor.Sub,t.Id))),
                 labUnavailable = admin && !all.Any(t => t.Cluster == "lab") },ct);
             return;
@@ -204,24 +222,6 @@ app.Run(async ctx =>
         res.StatusCode = 404;
         return;
     }
-    var match = Regex.Match(path, @"\A/db/([a-z0-9-]+)/\z");
-    if (!match.Success) { res.StatusCode = 404; return; }
-    var id = match.Groups[1].Value;
-    if (!admin && !grants.List(actor.Sub).Contains((actor.Sub,id)))
-    { await Error(403,"Du har ikke adgang til databasen."); return; }
-    var db = (await catalog.Get(ct)).SingleOrDefault(t => t.Id == id);
-    if (db == null) { res.StatusCode = 404; return; }
-    // Never trust a client-supplied forwarding or identity header, including PHP aliases.
-    foreach (var key in req.Headers.Keys.ToArray())
-        if (!new[]{"Host","Accept","Accept-Encoding","Accept-Language","Content-Type","Content-Length","Cookie","Origin","Referer","User-Agent"}
-            .Contains(key,StringComparer.OrdinalIgnoreCase)) req.Headers.Remove(key);
-    req.Headers.Cookie = string.Join("; ", req.Headers.Cookie.ToString().Split(';')
-        .Where(x => x.TrimStart().StartsWith("adminer", StringComparison.Ordinal)));
-    req.Headers["X-Portal-Target"] = db.Id;
-    req.Headers["X-Portal-Database"] = db.Database;
-    req.Headers["X-Portal-Cluster"] = db.Cluster;
-    req.Headers["X-Portal-Session"] = sid;
-    app.Logger.LogInformation("Adminer {Subject} {Database} {Method}", actor.Sub, db.Id, req.Method);
-    await proxy.SendAsync(ctx, "http://127.0.0.1:8081", http);
+    res.StatusCode = 404;
 });
 app.Run();
