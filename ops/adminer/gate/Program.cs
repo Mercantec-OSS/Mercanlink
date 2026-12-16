@@ -131,7 +131,7 @@ app.Run(async ctx =>
     if (!sessions.TryGetValue<Ticket>(sid, out var ticket) || ticket == null || path == "/auth/callback")
     {
         if (req.Method == "POST" || path.StartsWith("/api/")) { res.StatusCode = 401; return; }
-        if (path != "/" && path != "/auth/callback") { res.Redirect("/"); return; }
+        if (path is not ("/" or "/admin" or "/auth/callback")) { res.Redirect("/"); return; }
         res.ContentType = "text/html; charset=utf-8";
         await res.WriteAsync(html);
         return;

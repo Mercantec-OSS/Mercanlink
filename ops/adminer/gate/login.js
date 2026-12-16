@@ -6,7 +6,9 @@
     const nonce = () => encode(crypto.getRandomValues(new Uint8Array(32)));
     if (location.pathname !== "/auth/callback") {
         const verifier = nonce(), state = nonce();
-        sessionStorage.setItem("ml-login", JSON.stringify({state, verifier}));
+        const admin = location.pathname === "/admin";
+        const db = new URLSearchParams(location.search).get("db");
+        sessionStorage.setItem("ml-login", JSON.stringify({state, verifier, admin, db}));
         const challenge = encode(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
         location.replace(issuer + "/oauth/authorize?" + new URLSearchParams({
             client_id: client, redirect_uri: redirect, response_type: "code", scope: "openid profile",
@@ -29,7 +31,9 @@
     const token = (await response.json()).access_token;
     if (!token || !(await fetch("/auth/session",{method:"POST",headers:{Authorization:"Bearer "+token}})).ok)
         throw Error();
-    location.replace("/");
+    // Only resume the two portal views. No arbitrary redirect URLs or Adminer SQL.
+    const filter = /^[a-z0-9-]{1,63}$/.test(pending.db ?? "") ? "?db=" + pending.db : "";
+    location.replace(pending.admin === true ? "/admin" + filter : "/");
 })().catch(() => {
     document.getElementById("status").textContent="Login mislykkedes. ";
     document.querySelector("a").hidden=false;
