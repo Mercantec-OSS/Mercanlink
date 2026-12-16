@@ -129,7 +129,7 @@ function access(db){
  const teamPanel=h('section','panel pad team-assignments',loading())
  let grants=[],matches=[],busy=false,ready=false,assignedTeams=[],available=[]
  const inherited=id=>assignedTeams.filter(t=>t.members.some(u=>u.id===id)).map(t=>({name:t.name,accessLevel:t.level}))
- root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Tildelinger gælder kun i Data Studio. De ændrer ikke personlige PostgreSQL-login.'))),
+ root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Adgangen gælder i Data Studio og for personlige login fra Tilslut lokalt.'))),
  h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,h('div','actions',linksButton(db,me.admin),button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id})))),
  teamPanel,
  h('div','split',h('section','panel pad',h('h2','', 'Giv personlig adgang'),h('div','search',icon('Search'),search),notice,results),

@@ -9,142 +9,205 @@ export function connectionButton(db,compact=false){
 }
 
 function openConnection(db){
-  const profileDb=profile(db)
-  const {lab}=profileDb
+  const {system,ca:filename}=profile(db)
   const screen=$('dialog')
   const lifetime=new AbortController()
+  const main=h('section','connector')
+  const live=()=>screen.open&&main.isConnected&&!lifetime.signal.aborted
+  const format=select(Object.entries(formats).map(([id,[label]])=>[id,label]),'npgsql','Format')
+  const tls=h('span','badge')
+  const help=h('p','muted')
+  const code=h('pre',{class:'snippet',tabindex:'0','aria-label':'Forbindelsesstreng'})
   const status=h('div',{class:'connection-status',role:'status'})
+  const info=h('div',{class:'connect-info',role:'status'})
+  const username=input('Dit PostgreSQL-brugernavn','',{autocapitalize:'none',spellcheck:'false'})
+  const password=input('Din PostgreSQL-kode','',{type:'password',autocomplete:'off',spellcheck:'false'})
+  const userLabel=h('code')
+  const passLabel=h('code')
+  const alternate=h('input',{type:'checkbox',autocomplete:'off'})
+  const useCA=()=>!system&&alternate.checked
+  const requireOnly=()=>system&&alternate.checked
+  const ca=input('Sti til CA-certifikat',filename,{spellcheck:'false'})
+  const mask='••••••••'
+  // Automatic credentials live only in this dialog closure. In particular,
+  // never populate a masked input with the actual downloaded password.
+  let login=null,expiryTimer,expires=0,reveal=false,manual=false
+  const user=()=>manual?username.value.trim():login?.username||''
+  const pass=()=>manual?password.value:login?.password||''
   const inform=(message,error=false)=>{
     status.textContent=message
     status.classList.toggle('error',error)
   }
   async function copy(value,success){
+    if(!value||!live())return
     try{
       await navigator.clipboard.writeText(value)
-      inform(success)
-    }catch{inform('Browseren blokerede kopiering. Markér teksten og kopiér den manuelt.',true)}
+      if(live())inform(success)
+    }catch{if(live())inform('Browseren blokerede kopiering. Vis koden, og kopiér teksten manuelt.',true)}
   }
-  const main=h('section','connector')
-  const format=select(Object.entries(formats).map(([id,[label]])=>[id,label]),'npgsql','Format')
-  const username=input('Dit PostgreSQL-brugernavn',profileDb.user,{readOnly:!!profileDb.user,autocapitalize:'none',spellcheck:'false'})
-  const ca=input('Sti til CA-certifikat',profileDb.ca,{spellcheck:'false'})
-  const password=input('PostgreSQL-kode','',{type:'password',autocomplete:'off',spellcheck:'false'})
-  const include=h('input',{type:'checkbox',autocomplete:'off'})
-  const help=h('p','muted')
-  const code=h('pre',{class:'snippet',tabindex:'0','aria-label':'Forbindelsesstreng'})
-  const fields=h('div','connect-fields')
-  const secretRow=h('div','connect-secret')
-  let reveal=false
-  const show=button('Vis kode','Eye',()=>{reveal=!reveal;paint()},'quiet')
-  const copyBtn=button('Kopiér skabelon','Copy',copyConnection,'primary')
+  function text(secret){
+    return connectionText(format.value,db,{user:user(),password:secret,ca:useCA()?ca.value:'',requireOnly:requireOnly(),canEdit:login?.canEdit})
+  }
+  const show=button('Vis kode','Eye',()=>{if(current()){reveal=!reveal;paint()}},'quiet')
+  const copyUser=button('','Copy',()=>current()&&copy(user(),'Brugernavnet er kopieret.'),'quiet','Kopiér brugernavn')
+  const copyPassword=button('','Copy',()=>current()&&copy(pass(),'Koden er kopieret. Del den ikke med andre.'),'quiet','Kopiér adgangskode')
+  const credentials=h('div','connect-logins',
+    h('div','connect-login',h('div','',h('small','muted','Brugernavn'),userLabel,username),copyUser),
+    h('div','connect-login',h('div','',h('small','muted','Adgangskode'),passLabel,password),copyPassword))
+  credentials.hidden=true
+  const retry=button('Prøv igen','RotateCw',loadLogin)
+  const fallback=button('Indtast selv','Pencil',()=>{
+    manual=true
+    info.replaceChildren(h('span','muted','Brug dit eget PostgreSQL-login.'),retry)
+    paint()
+    username.focus()
+  },'quiet')
+  const copyBtn=button('Kopiér med kode','Copy',()=>{
+    if(!current())return
+    const terminal=format.value==='psql'
+    return copy(text(terminal?'':pass()),terminal?'Kommandoen er kopieret. Indtast koden i terminalen.':
+      'Kopieret med kode. Del ikke teksten, og hold den ude af Git.')
+  },'primary')
   const saveBtn=button('Hent skabelon','Download',()=>{
     const ext=formats[format.value][2]
     download(new Blob([text('')+'\n'],{type:'text/plain;charset=utf-8'}),db.database+'-'+format.value+'.'+ext)
     inform('Skabelonen er hentet uden adgangskode.')
   },'','Hent skabelon uden adgangskode')
-  const footer=h('div','actions connect-buttons',show,saveBtn,copyBtn)
-  const labButton=button('Hent mit Lab-login','KeyRound',async()=>{
-    labButton.disabled=true
-    inform('Kontrollerer ejerskab i Postgres Lab…')
-    try{
-      const data=await request(db,'lab-login',{},lifetime.signal)
-      if(!screen.open||lifetime.signal.aborted||!main.isConnected||format.value==='psql')return
-      if(data.username!==db.database||!data.password)throw Error('Kunne ikke bekræfte dit Lab-login.')
-      include.checked=true
-      password.value=data.password
-      reveal=false
-      paint()
-      inform('Dit eget Lab-login er hentet. Koden er skjult i eksemplet.')
-    }catch(e){if(!lifetime.signal.aborted)inform(e.message,true)}
-    finally{labButton.disabled=false}
-  })
   const caButton=button('Hent CA-certifikat','Download',async()=>{
     caButton.disabled=true
     try{
       const res=await request(db,'ca',{},lifetime.signal)
-      if(!(res instanceof Response))throw Error('Kunne ikke hente CA-certifikatet.')
+      if(!(res instanceof Response))throw Error()
       const pem=await res.text()
       const base64=pem.replace(/-----[^-]+-----|\s/g,'')
       const der=Uint8Array.from(atob(base64),c=>c.charCodeAt(0))
       const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',der))
-      if(lifetime.signal.aborted)return
-      download(new Blob([pem],{type:'application/x-pem-file'}),profileDb.ca)
+      if(!live())return
+      download(new Blob([pem],{type:'application/x-pem-file'}),filename)
       inform('CA hentet. SHA-256 '+Array.from(digest,b=>b.toString(16).padStart(2,'0')).join(':').toUpperCase())
-    }catch(e){if(!lifetime.signal.aborted)inform(e.message,true)}
+    }catch{if(live())inform('Kunne ikke hente CA-certifikatet.',true)}
     finally{caButton.disabled=false}
   })
-  const source=lab?h('div','line',h('p','muted','Kun ejeren kan hente sin kode fra ',
-    h('a',{href:'https://postgres-lab.mercantec.tech/',target:'_blank',rel:'noopener noreferrer'},'Postgres Lab'),'.'),labButton):
-    h('div','stack ca-settings',h('div','actions',field('Sti til CA-certifikatet',ca),caButton),
-      h('p','muted','Læg certifikatet i programmets arbejdsmappe, eller indsæt den fulde sti på din computer.'))
+  const caOptions=h('div','stack ca-settings',h('div','actions',field('Sti til CA-certifikatet',ca),caButton),
+    h('p','muted','Læg certifikatet i programmets arbejdsmappe, eller indsæt den fulde sti på din computer.'))
+  const tlsNote=h('p','muted')
+  const advanced=h('details','connect-advanced',h('summary','',icon('ChevronRight',16),'Avanceret TLS'),
+    h('label','check',alternate,system?'Brug require uden certifikatkontrol':'Brug CA-certifikat og verify-full'),
+    system?h('p','muted','Vælg kun require, hvis din klient ikke kan bruge systemets CA-lager, fx med ældre libpq på Windows.'):caOptions)
+
   function clear(){
-    reveal=false
-    password.value=''
+    clearTimeout(expiryTimer)
+    login=null
+    expires=0
+    manual=reveal=false
+    password.value=username.value=''
     password.type='password'
-    include.checked=false
-    code.textContent=''
+    code.textContent=passLabel.textContent=userLabel.textContent=''
     inform('')
   }
-  function text(pass){
-    return connectionText(format.value,db,{user:username.value,password:pass,ca:ca.value})
+  function unavailable(message){
+    clear()
+    info.replaceChildren(h('span','warning',message),h('div','actions',retry,fallback))
+    paint()
   }
-  const withPassword=()=>format.value!=='psql'&&include.checked&&!!password.value
-  async function copyConnection(){
-    const secret=withPassword()
-    const complete=secret||format.value==='psql'
-    await copy(text(secret?password.value:''),secret?'Kopieret med kode. Del ikke teksten, og hold den ude af Git.':
-      complete?'Kommandoen er kopieret. Skriv koden i terminalen.':'Skabelon kopieret. Udfyld felterne med DIT_ og DIN_ lokalt.')
+  function current(){
+    if(!live())return false
+    if(expires&&expires<=Date.now()){
+      unavailable('Dit lokale login er udløbet. Hent et nyt login.')
+      return false
+    }
+    return true
+  }
+  function watchExpiry(){
+    if(current()&&expires)expiryTimer=setTimeout(watchExpiry,Math.min(expires-Date.now(),2147483647))
+  }
+  async function loadLogin(){
+    clear()
+    info.replaceChildren(h('span','muted','Henter dit personlige login…'))
+    paint()
+    try{
+      const data=await request(db,'local-login',{},lifetime.signal)
+      if(!live())return
+      if(typeof data?.username!=='string'||!data.username.trim()||typeof data.password!=='string'||!data.password)throw Error()
+      if(data.expiresAt!=null){
+        expires=Date.parse(data.expiresAt)
+        if(!Number.isFinite(expires)||expires<=Date.now())throw Error()
+      }
+      login={username:data.username,password:data.password,canEdit:data.canEdit}
+      info.replaceChildren()
+      if(expires){
+        info.append(h('small','muted','Lokalt login udløber '+new Date(expires).toLocaleString('da-DK',{dateStyle:'short',timeStyle:'short'})))
+        watchExpiry()
+      }
+      paint()
+    }catch(e){
+      if(live())unavailable(e.status===403?'Dit login har ikke direkte adgang til denne database.':'Kunne ikke hente dit lokale login.')
+    }
   }
   function paint(){
     const f=format.value
     const terminal=f==='psql'
-    const ready=!!username.value.trim()&&(lab||!!ca.value.trim())
-    const hasPassword=withPassword()
-    code.textContent=text(hasPassword?(reveal?password.value:'••••••••'):'')
-    if(hasPassword&&!reveal)code.textContent=code.textContent.replace(encodeURIComponent('••••••••'),'••••••••')
-    help.textContent=formats[f][1]+(lab&&['psql','env','uri','python'].includes(f)?' Brug libpq 16 eller nyere.':'')
-    show.hidden=!hasPassword
+    const hasPassword=!!pass()
+    const missingCA=useCA()&&!ca.value.trim()
+    const verify=system?!requireOnly():useCA()
+    const masked=hasPassword?(reveal?pass():mask):''
+    credentials.hidden=!manual&&!login
+    username.hidden=password.hidden=!manual
+    userLabel.hidden=passLabel.hidden=manual
+    userLabel.textContent=manual?'':user()
+    passLabel.textContent=manual?'':masked
     password.type=reveal?'text':'password'
-    show.textContent=reveal?'Skjul kode':'Vis kode'
-    show.setAttribute('aria-label',show.textContent)
-    show.title=show.textContent
-    labButton.hidden=terminal
-    toggle.hidden=terminal
-    secretRow.hidden=!include.checked||terminal
-    copyBtn.disabled=(!lab&&!ca.value.trim())||(include.checked&&!terminal&&(!hasPassword||!ready))
-    saveBtn.disabled=!lab&&!ca.value.trim()
-    const action=hasPassword?'Kopiér med kode':terminal&&ready?'Kopiér kommando':'Kopiér skabelon'
+    show.hidden=!hasPassword
+    const label=reveal?'Skjul kode':'Vis kode'
+    show.replaceChildren(icon('Eye'),label)
+    show.setAttribute('aria-label',label)
+    show.setAttribute('aria-pressed',String(reveal))
+    show.title=label
+    copyUser.disabled=!user()
+    copyPassword.disabled=!hasPassword
+    caOptions.hidden=!useCA()
+    tls.replaceChildren(icon(verify?'ShieldCheck':'LockKeyhole',14),verify?'TLS · verify-full':'TLS · require')
+    tlsNote.hidden=verify
+    tlsNote.textContent='TLS krypterer forbindelsen. '+(system?'Slå require fra for også at bekræfte serverens identitet.':'Vælg et CA-certifikat under Avanceret TLS for også at bekræfte serverens identitet.')
+    code.textContent=missingCA?'Angiv stien til dit CA-certifikat.':text(terminal?'':masked)
+    if(!reveal&&hasPassword)code.textContent=code.textContent.replace(encodeURIComponent(mask),mask)
+    help.textContent=formats[f][1]+(system&&!requireOnly()&&['psql','env','uri','python'].includes(f)?' Brug libpq 16 eller nyere.':'')
+    copyBtn.disabled=missingCA||!user()||(!terminal&&!hasPassword)
+    saveBtn.disabled=missingCA
+    const action=terminal?'Kopiér kommando':'Kopiér med kode'
     copyBtn.replaceChildren(icon('Copy'),action)
     copyBtn.setAttribute('aria-label',action)
     copyBtn.title=action
   }
-  const toggle=h('label','check',include,'Medtag min PostgreSQL-kode')
-  secretRow.append(field('PostgreSQL-kode',password),h('small','muted','Brug din databasekode. Del aldrig din kode eller en fil med kode i Git.'))
+  const fields=h('div','connect-fields')
   for(const [label,value] of [['Vært',db.host],['Port',String(db.port)],['Database',db.database]]){
     const row=button('','Copy',()=>copy(value,label+' kopieret.'),'quiet','Kopiér '+label.toLowerCase())
     row.prepend(h('div','',h('small','muted',label),h('code','',value)))
     fields.append(row)
   }
-  const note=lab?'Dit direkte Lab-login kan ændre data i din egen booking.':db.id==='demo'?
-    'Demo tillader kun én godkendt IP-adresse. Direkte login kræver en særskilt kode og kan ændre data.':
-    'Brug dit personlige dev_-login til '+(db.id==='dev'?'DEV':'PROD')+'. Adgang i Data Studio giver ikke automatisk et lokalt login.'
-  main.append(h('div','line',h('strong','',friendly(db)),h('span','badge',icon('ShieldCheck',14),'TLS · verify-full')),
-    fields,h('p','muted',note),h('div','connect-options',field('Format',format),field('Brugernavn',username)),source,toggle,secretRow,
-    code,help,status)
-  format.onchange=()=>{if(format.value==='psql')clear();reveal=false;inform('');paint()}
+  main.append(h('div','line',h('strong','',friendly(db)),tls),fields,credentials,info)
+  if(db.id==='demo')main.append(h('small','muted','Demo kræver også, at din IP-adresse er godkendt.'))
+  main.append(field('Format',format),code,help,advanced,tlsNote,status)
+  format.onchange=alternate.onchange=()=>{reveal=false;inform('');paint()}
   for(const item of [username,ca,password])item.oninput=()=>{inform('');paint()}
-  include.onchange=()=>{if(!include.checked)clear();paint();if(include.checked)password.focus()}
   const {form}=dialog('Tilslut lokalt',main)
   form.autocomplete='off'
-  form.querySelector('footer').replaceChildren(footer)
+  form.querySelector('footer').replaceChildren(h('div','actions connect-buttons',show,saveBtn,copyBtn))
+  format.focus({preventScroll:true})
   function dispose(){
     lifetime.abort()
     clear()
     main.replaceChildren()
     form.remove()
-    window.removeEventListener('pagehide',dispose)
   }
-  screen.addEventListener('close',dispose,{once:true})
-  window.addEventListener('pagehide',dispose,{once:true})
-  paint()
+  screen.addEventListener('close',dispose,{once:true,signal:lifetime.signal})
+  window.addEventListener('pagehide',()=>{
+    if(live())screen.close()
+    dispose()
+  },{once:true,signal:lifetime.signal})
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&reveal){reveal=false;paint()}
+    if(!document.hidden)current()
+  },{signal:lifetime.signal})
+  loadLogin()
 }

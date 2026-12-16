@@ -10,7 +10,7 @@ På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen
 
 - **Kun læsning** giver adgang til visning, læseforespørgsler og eksport. En separat PostgreSQL-rolle og en skrivebeskyttet transaktion beskytter data.
 - **Redigering** giver også mulighed for at indsætte, rette, slette og importere rækker samt køre SQL, der ændrer data. Kun DEV tillader ændringer af tabeller og skemaer i Data Studio.
-- **Admin** i Mercantec Auth har altid fuld adgang til DEV og mindst læseadgang til alle øvrige databaser. Under **Min adgang** kan en administrator selv slå redigering til og fra uden for DEV. En tildeling til sig selv kræver fortsat Admin-rollen. Andre brugere starter uden adgang. Personlige PostgreSQL-login og rettigheder i Postgres Lab styres separat.
+- **Admin** i Mercantec Auth har altid fuld adgang til DEV og mindst læseadgang til alle øvrige databaser. Under **Min adgang** kan en administrator selv slå redigering til og fra uden for DEV. En tildeling til sig selv kræver fortsat Admin-rollen. Andre brugere starter uden adgang. Manuelt oprettede login og ejerskab i Postgres Lab styres separat.
 
 | Database | Offentlig PostgreSQL-port på Hetzner | Omfang ved redigering i Data Studio |
 |---|---:|---|
@@ -35,15 +35,17 @@ En administrator kan oprette et [team i Data Studio](https://db.mercantec.tech/a
 
 Det højeste niveau fra personlige invitationer og alle brugerens teams gælder pr. database. Hvis et hold kun læser PROD, kan en bruger med en personlig redigeringstilladelse stadig skrive. Når tilladelsen fjernes, har brugeren stadig holdets læseadgang. For at fjerne al adgang skal du gennemgå både de personlige tildelinger og teammedlemskaberne. En administrator beholder sin grundadgang. Et medlemskab, som en administrator har givet sig selv, kræver fortsat Admin-rollen.
 
-Medlemskab kontrolleres på hver databaseforespørgsel. Når et team slettes eller et medlem fjernes, forsvinder kun teamets bidrag til adgangen. Brugere ser de teams, der giver dem adgang, i databaseoversigten. Kun administratorer kan se hele medlemslisten. Teamrettigheder gælder kun i Data Studio.
+Medlemskab kontrolleres på hver databaseforespørgsel. Når et team slettes eller et medlem fjernes, forsvinder kun teamets bidrag til adgangen. Brugere ser de teams, der giver dem adgang, i databaseoversigten. Kun administratorer kan se hele medlemslisten. Teamrettigheder gælder også for login fra **Tilslut lokalt**.
 
 Teamnavne, Auth-id'er, database-id'er og adgangsniveauer samt ændringshistorik ligger i den samme SQLite-fil som invitationerne. Tag en konsistent kopi af `state/access.db` før opdatering. Administratorer, der redigerer samme team samtidigt, skal hente den nyeste version efter en konflikt. Hvis Lab-kataloget er utilgængeligt, kan en eksisterende tildeling bevares eller fjernes. Gennemgå teamtildelinger ved gendannelse af Lab-klyngen.
 
 ### Dagligt arbejde
 
-Vælg **Tilslut** i listen eller **Tilslut lokalt** inde i databasen. Formatmenuen indeholder Npgsql, .NET User Secrets, PostgreSQL-URI, .env, psql, Python, Node.js, JDBC og felter til DBeaver eller pgAdmin. Knappen **Hent skabelon** gemmer altid en fil uden adgangskode. Udfyld eventuelle pladsholdere, og hold lokale hemmeligheder uden for Git. Ved brug af psql skrives koden i terminalen.
+Vælg **Tilslut** i listen eller **Tilslut lokalt** inde i databasen. Dit personlige login hentes automatisk med den adgang, du har via Mercantec Auth, teams og invitationer. Vælg Npgsql, .NET User Secrets, PostgreSQL-URI, .env, psql, Python, Node.js, JDBC eller felter til DBeaver og pgAdmin. **Kopiér med kode** medtager adgangskoden, selvom den er skjult på skærmen. Opbevar den lokalt uden for Git. **Hent skabelon** udelader koden. Ved brug af psql kopieres koden separat til terminalens kodeprompt, så den holdes ude af kommandohistorikken.
 
-Ejeren af en Lab-booking kan vælge **Hent mit Lab-login**. Lab kontrollerer ejerskab med den indloggede brugers Auth-identitet. Andre brugere kan se skabeloner for tildelte databaser. Login til DEV og PROD kræver et personligt PostgreSQL-login pr. miljø. Demo kræver desuden en tilladt IP-adresse. Brug det tilhørende CA-certifikat for disse tre mål og angiv den lokale sti. Lab bruger systemets CA-lager. Se [PostgreSQLs forbindelsesparametre](https://www.postgresql.org/docs/16/libpq-connect.html), [Npgsql og TLS](https://www.npgsql.org/doc/security.html) og [JDBC og TLS](https://jdbc.postgresql.org/documentation/ssl/).
+Samme personlige kode gælder i op til 24 timer fra første hentning. Efter udløb eller ændret adgangsniveau åbner du dialogen igen og opdaterer din lokale konfiguration. Demo kræver fortsat en tilladt IP-adresse. Lab giver et separat login til den valgte booking og udleverer ikke ejerens kode til delte brugere.
+
+DEV, PROD og Demo bruger som standard krypteret TLS uden lokal CA-fil. Npgsql, JDBC og libpq bruger `require` med krav om channel binding. Node-eksemplet aktiverer forhandling af channel binding. Vælg **Avanceret TLS** og **verify-full** med det tilhørende CA-certifikat for også at kontrollere certifikatkæde og værtsnavn. Lab bruger systemets CA-lager som standard. Brug alternativet **require** hvis din klient mangler understøttelse af systemlageret. Se [PostgreSQLs forbindelsesparametre](https://www.postgresql.org/docs/17/libpq-connect.html), [Npgsql og TLS](https://www.npgsql.org/doc/security.html) og [JDBC og TLS](https://jdbc.postgresql.org/documentation/ssl/).
 
 Kør `node --test formats.test.js` i `ops/adminer/gate/ui` for at teste formater, specialtegn, adresser og certifikatvalg.
 
@@ -68,7 +70,17 @@ Dokploy kører `docker-compose.adminer.yml` separat. Cloudflare fører db.mercan
 
 ## Direkte PostgreSQL-forbindelser
 
-Eksterne SQL-klienter på TCP bruger fortsat særskilte personlige PostgreSQL-login. Tildelinger på hjemmesiden gælder kun i portalen. Ved spærring skal eventuelle direkte login håndteres separat.
+### Automatisk udstedelse
+
+Kør `psql -X -U postgres -d postgres -v cluster=dev -f ops/adminer/personal.sql` som lokal DBA efter installation af portalens roller. Vælg det rigtige miljø med `cluster` på hver instans (dev, prod, demo, lab). Giv `ml_studio_issuer` sin egen tilfældige SCRAM-kode pr. instans med `\password`, og aktivér rollen med `ALTER ROLE ml_studio_issuer LOGIN`. Den må kun forbinde til vedligeholdelsesdatabasen fra portalens interne adresse. Adgangsreglerne ligger i `ops/postgres/start.sh` og i mainhost-status i `lab/pg_hba.conf` og `demos/postgres/pg_hba.demo.conf`. Kontrollér `pg_hba_file_rules` før genindlæsning. Lad aldrig webtjenesten bruge en superbruger eller en rolle med CREATEROLE.
+
+Under `ML_PORTAL_DIR/studio` placeres `{cluster}_issuer.password` og en separat `personal.key` fra `openssl rand -base64 32`. Begræns filerne til containerens bruger. Beskyt og sikkerhedskopiér nøglen separat fra adgangsdatabasen. Portalen kører i én replika og gemmer kun metadata og tilfældige værdier til nøgleafledning i SQLite. PostgreSQL modtager kun SCRAM-verifikatorer. Login til forskellige databaser og rettighedsniveauer er adskilt. I DEV starter redigering i rollen ml_owner, så nye tabeller får projektets standardrettigheder.
+
+Portalen fornyer PostgreSQL-adgangen hvert andet minut i perioder på højst fem minutter og kontrollerer team- og personrettigheder. Ved fjernelse, lavere adgang eller udløb spærres det gamle login, og aktive sessioner søges afsluttet. Hvis portalen er nede, udløber adgangen til nye forbindelser efter højst fem minutter. En eksisterende session kan fortsætte, indtil spærringen gennemføres. Tab af Admin-rollen registreres ved næste portalbesøg med den ændrede rolle. Ekstern deaktivering alene i Auth kan lade et allerede udstedt login gælde frem til udløbet. Ved akut spærring skal en DBA også kalde `studio.disable` i den relevante instans og fjerne tildelingen. Kontrollér altid tildelinger og aktive login efter gendannelse af en backup.
+
+### Manuelt oprettede udviklerlogin
+
+Login fra `provision.sh` styres fortsat separat fra Data Studio.
 
 | Miljø | DNS-navn | Port | Database | Rettighed |
 |---|---|---:|---|---|

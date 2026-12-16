@@ -138,6 +138,8 @@ sealed partial class Grants
         q.ExecuteNonQuery();
         q.CommandText = LinkSchema;
         q.ExecuteNonQuery();
+        q.CommandText = PersonalSchema;
+        q.ExecuteNonQuery();
         migration.Commit();
     }
     private SqliteConnection Open()

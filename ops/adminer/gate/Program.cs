@@ -37,6 +37,8 @@ var grants = new Grants("/state/access.db");
 using var sessions = new MemoryCache(new MemoryCacheOptions { SizeLimit = 4096 });
 using var directory = new DirectoryClient(issuer);
 using var localConnection = new LocalConnection();
+using var personal = new PersonalLogins(grants, catalog.Get, app.Logger);
+app.Lifetime.ApplicationStarted.Register(() => _ = personal.Run(app.Lifetime.ApplicationStopping));
 var js = File.ReadAllText("login.js");
 var html = $"""
 <!doctype html><html lang="da"><meta charset="utf-8"><title>Mercantec Data Studio</title>
@@ -149,6 +151,7 @@ app.Run(async ctx =>
     var actor = await directory.Who(ticket, ct);
     if (actor.Sub != ticket.Sub) { res.StatusCode = 403; return; }
     var admin = ticket.Admin && actor.Role.Contains("Admin", StringComparer.Ordinal);
+    await personal.Observe(actor.Sub,admin,ct);
     if (path is "/" or "/admin")
     {
         if (path == "/admin" && !admin) { res.StatusCode = 403; return; }
@@ -156,7 +159,7 @@ app.Run(async ctx =>
         await res.SendFileAsync("ui/index.html",ct);
         return;
     }
-    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import|lab-login|ca|links|save-link|remove-link)\z");
+    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import|lab-login|local-login|ca|links|save-link|remove-link)\z");
     if (databaseRequest.Success)
     {
         var id = databaseRequest.Groups[1].Value;
@@ -193,6 +196,7 @@ app.Run(async ctx =>
             catch (LinkProblem e) { await Error(e.Status,e.Message); }
             catch (System.Text.Json.JsonException) { await Error(400,"Ugyldigt projektlink."); }
         }
+        else if (action == "local-login") await personal.Handle(ctx,db,actor.Sub,admin);
         else if (action is "lab-login" or "ca") await localConnection.Handle(ctx, db, ticket, action);
         else if (action is "export" or "import") await Transfer.Handle(ctx, db, action);
         else await Database.Handle(ctx, db, action);
@@ -250,15 +254,17 @@ app.Run(async ctx =>
                     if (!Guid.TryParseExact(teamDelete.Groups[1].Value,"D",out var id))
                         throw new TeamProblem("Ugyldigt team.");
                     var deletion = await req.ReadFromJsonAsync<TeamDeletion>(ct) ?? throw new System.Text.Json.JsonException();
-                    grants.DeleteTeam(id,deletion.Version,actor.Sub);
+                    await personal.Mutate(() => grants.DeleteTeam(id,deletion.Version,actor.Sub),ct);
                     res.StatusCode = 204;
                 }
                 else
                 {
                     var change = await req.ReadFromJsonAsync<TeamChange>(ct) ?? throw new System.Text.Json.JsonException();
                     var activeUsers = (await directory.Users(ticket,ct)).Select(u => u.Id).ToHashSet();
-                    var team = grants.SaveTeam(change,actor.Sub,activeUsers,await catalog.Get(ct));
-                    await res.WriteAsJsonAsync(new { team.Id, team.Version },ct);
+                    var targets = await catalog.Get(ct);
+                    Team? team = null;
+                    await personal.Mutate(() => team = grants.SaveTeam(change,actor.Sub,activeUsers,targets),ct);
+                    await res.WriteAsJsonAsync(new { team!.Id, team.Version },ct);
                 }
             }
             catch (TeamProblem e) { await Error(e.Status,e.Message); }
@@ -286,7 +292,7 @@ app.Run(async ctx =>
             { await Error(400,"Ugyldig bruger, database eller adgangsniveau. Genindlæs siden, og prøv igen."); return; }
             if (change.Grant && change.UserId != actor.Sub && !(await directory.Users(ticket,ct)).Any(u => u.Id == change.UserId))
             { await Error(400,"Brugeren er ikke aktiv i Mercantec Auth."); return; }
-            grants.Update(change, actor.Sub);
+            await personal.Mutate(() => grants.Update(change, actor.Sub),ct);
             res.StatusCode = 204;
             return;
         }

@@ -74,6 +74,7 @@ try
 
     passed += TeamChecks.Run(Path.Combine(folder.FullName, "teams.db"));
     passed += LinkChecks.Run(Path.Combine(folder.FullName, "links.db"));
+    passed += await PersonalChecks.Run(Path.Combine(folder.FullName, "personal.db"));
 }
 finally
 {
