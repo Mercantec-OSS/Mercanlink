@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Databaser | Mercanlink</title>
+  <meta name="description" content="Åbn dine PostgreSQL-databaser i Adminer, og administrer adgang via Mercantec Auth.">
+  <link rel="stylesheet" href="/ui/style.css">
+  <script defer src="/ui/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Mercanlink, gå til databaser">Mercanlink</a>
+      <nav aria-label="Hovedmenu">
+        <a href="/" id="home">Databaser</a>
+        <a href="/admin" id="admin" hidden>Adgang</a>
+      </nav>
+      <div class="account">
+        <span id="name"></span>
+        <button type="button" id="logout" disabled>Log ud</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>Slå JavaScript til for at åbne dine databaser.</noscript>
+    <div id="status" role="alert"></div>
+    <div id="loading" role="status">
+      Henter databaser…
+      <div aria-hidden="true" class="skeleton"></div>
+    </div>
+    <section id="catalog" hidden aria-labelledby="catalogTitle">
+      <div class="toolbar">
+        <h1 id="catalogTitle">Databaser</h1>
+        <div class="filter">
+          <label for="filter">Søg i databaser</label>
+          <input type="search" id="filter" name="q" placeholder="Navn, vært eller port" autocomplete="off">
+        </div>
+      </div>
+      <table class="databases" aria-label="Tilgængelige databaser" hidden>
+        <thead>
+          <tr>
+            <th scope="col">Navn</th>
+            <th scope="col">Forbindelse</th>
+            <th scope="col">Adgang</th>
+            <th scope="col"><span class="sr">Handlinger</span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="empty" id="noRows" role="status" hidden></p>
+    </section>
+    <section id="permissions" hidden aria-labelledby="accessTitle">
+      <h1 id="accessTitle">Adgang</h1>
+      <div class="context">
+        <div>
+          <label for="target">Database</label>
+          <select id="target" name="db"></select>
+        </div>
+        <div>
+          <span class="label">Rettigheder</span>
+          <strong id="level"></strong>
+        </div>
+        <a id="open" class="action">Åbn i Adminer</a>
+      </div>
+      <div class="columns">
+        <section aria-labelledby="searchTitle">
+          <h2 id="searchTitle">Giv adgang</h2>
+          <label for="query">Find en bruger i Mercantec Auth</label>
+          <input type="search" id="query" name="user" autocomplete="off" placeholder="Navn eller e-mail" aria-describedby="hint">
+          <p id="hint" class="muted" role="status">Skriv mindst to tegn.</p>
+          <ul id="results" aria-label="Søgeresultater"></ul>
+        </section>
+        <section aria-labelledby="peopleTitle">
+          <h2 id="peopleTitle" tabindex="-1">Tildelte adgange</h2>
+          <p class="muted">Administratorer i Mercantec Auth har altid adgang til alle databaser.</p>
+          <p id="notice" role="status"></p>
+          <ul id="people" aria-label="Brugere med tildelt adgang"></ul>
+          <p class="empty" id="noPeople" hidden>Ingen har fået særskilt adgang til denne database.</p>
+        </section>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

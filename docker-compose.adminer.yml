@@ -9,6 +9,13 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:?required}
       AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:?required}
       PUBLIC_ORIGIN: https://${ML_ADMIN_HOST:?required}
+      ML_DATABASE_HOST: ${ML_DATABASE_HOST:?required}
+    extra_hosts:
+      pg-lab.mercantec.tech: ${ML_LAB_IP:?required}
+      pg-demo.mercantec.tech: ${ML_LAB_IP:?required}
+    volumes:
+      - ${ML_PORTAL_DIR:?required}/state:/state
+      - ${ML_PORTAL_DIR:?required}/catalog.password:/run/ml/catalog.password:ro
     networks:
       dev:
         ipv4_address: ${ML_ADMIN_DEV_IP:?required}
@@ -28,6 +35,8 @@ services:
       PGSSLROOTCERT: /etc/ml/ca.crt
     volumes:
       - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
+      - ${ML_PORTAL_DIR:?required}/demo-ca.crt:/etc/ml/demo-ca.crt:ro
+      - ${ML_PORTAL_DIR:?required}/credentials:/run/ml/credentials:ro
 networks:
   dev:
     external: true
