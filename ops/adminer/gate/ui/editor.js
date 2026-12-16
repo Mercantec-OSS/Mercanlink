@@ -1,4 +1,5 @@
-import { EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, Prec, StateEffect, StateField } from "@codemirror/state";
+import { isLight } from "./theme.js";
 import {
   EditorView, Decoration, drawSelection, highlightActiveLine, highlightActiveLineGutter,
   keymap, lineNumbers, rectangularSelection
@@ -10,7 +11,7 @@ import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, s
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
 
-const dusk = EditorView.theme({
+const studio = EditorView.theme({
   "&": { backgroundColor: "var(--bg)", color: "var(--ink)", height: "100%", minHeight: "0" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--mono)", fontSize: "14px", lineHeight: "1.65", overflow: "auto" },
@@ -19,10 +20,11 @@ const dusk = EditorView.theme({
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--accent)" },
   ".cm-gutters": { background: "var(--bg)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
   ".cm-lineNumbers .cm-gutterElement": { padding: "0 12px", minWidth: "3.25em" },
-  ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--hover)" },
-  ".cm-activeLineGutter": { color: "var(--ink)" },
+  // CodeMirror draws selections behind the line, so the active row must stay translucent.
+  ".cm-activeLine": { backgroundColor: "color-mix(in srgb, var(--accent) 8%, transparent)" },
+  ".cm-activeLineGutter": { color: "var(--ink)", backgroundColor: "var(--hover)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-    background: "color-mix(in srgb, var(--accent) 32%, transparent)"
+    background: "var(--selection)"
   },
   ".cm-selectionMatch, .cm-searchMatch": { background: "color-mix(in srgb, var(--apricot) 20%, transparent)" },
   ".cm-searchMatch.cm-searchMatch-selected": { outline: "1px solid var(--apricot)" },
@@ -35,7 +37,7 @@ const dusk = EditorView.theme({
   ".cm-textfield, .cm-button": { background: "var(--bg)", color: "var(--ink)", border: "1px solid var(--line)" },
   ".cm-sqlError": { background: "color-mix(in srgb, var(--red) 12%, transparent)", boxShadow: "inset 3px 0 var(--red)" },
   ".cm-sqlErrorChar": { textDecoration: "underline wavy var(--red)", textUnderlineOffset: "4px" }
-}, { dark: true });
+});
 
 const colors = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--accent)", fontWeight: "600" },
@@ -60,12 +62,14 @@ const errorMarker = StateField.define({
 });
 
 export function createEditor(parent, { value = "", schema = {}, onRun, onChange } = {}) {
+  const scheme = new Compartment();
+  const appearance = () => EditorView.darkTheme.of(!isLight());
   const view = new EditorView({
     parent,
     state: EditorState.create({
       doc: value,
       extensions: [
-        dusk, syntaxHighlighting(colors), errorMarker,
+        studio, scheme.of(appearance()), syntaxHighlighting(colors), errorMarker,
         sql({ dialect: PostgreSQL, schema, defaultSchema: "public", upperCaseKeywords: true }),
         lineNumbers(), history(), drawSelection(), rectangularSelection(), highlightActiveLine(),
         highlightActiveLineGutter(), highlightSelectionMatches(), bracketMatching(), closeBrackets(),
@@ -84,6 +88,8 @@ export function createEditor(parent, { value = "", schema = {}, onRun, onChange 
     })
   });
 
+  const updateTheme = () => view.dispatch({effects: scheme.reconfigure(appearance())});
+  document.addEventListener("studio-theme", updateTheme);
   return {
     get: () => view.state.doc.toString(),
     selection() {
@@ -96,7 +102,10 @@ export function createEditor(parent, { value = "", schema = {}, onRun, onChange 
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert }, selection: { anchor: 0 }, scrollIntoView: true });
     },
     focus: () => view.focus(),
-    destroy: () => view.destroy(),
+    destroy() {
+      document.removeEventListener("studio-theme", updateTheme);
+      view.destroy();
+    },
     highlightError(position) {
       // PostgreSQL reports a one-based character index. CodeMirror offsets count UTF-16 units.
       const index = Number(position);

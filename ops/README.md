@@ -13,6 +13,8 @@ Ved skemaændringer aktiveres `ml_migrate` særskilt. Sæt `ML_MIGRATION_PASSWOR
 
 ## Mercantec Data Studio
 
+Vælg solen ved din profil for at skifte til lyst tema. Månen skifter tilbage til mørkt tema. Valget gemmes i browseren i et år og gælder også SQL-editoren. Markeringer, kladder og resultater bevares ved temaskift.
+
 Åbn [Data Studio](https://db.mercantec.tech), log ind med Mercantec Auth og vælg et projekt. Åbn en database direkte fra projektet eller via **Databaser**. Skift database fra menuen i venstre side, eller vælg **Databaser** i toppen. **Log ud** afslutter kun den lokale portalsession.
 
 På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen, søger efter en aktiv bruger i Mercantec Auth og vælger **Giv adgang**. Vælg **Kun læsning** (standard) eller **Redigering** og bekræft. Hver invitation gælder én bruger og én database. Den sender ingen mail. Brug **Skift** for at ændre niveauet og **Fjern** for at tilbagekalde adgangen. Ændringer gælder fra næste forespørgsel. En igangværende SQL-kommando kan stadig afslutte.

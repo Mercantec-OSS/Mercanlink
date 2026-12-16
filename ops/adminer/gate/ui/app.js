@@ -6,6 +6,7 @@ import {projectButton} from './links.js'
 import {projects} from './projects.js'
 import {teams} from './teams.js'
 import {joinDirectory} from './join.js'
+import {themeButton} from './theme.js'
 
 let me, cleanup, directoryRequest, catTimer
 const root=$('root')
@@ -76,7 +77,7 @@ function render(){
    me.databases.length>0&&button('SQL-editor','SquareTerminal',()=>db?openSql(db):chooseDb(openSql),sql?'active':''),
    me.admin&&button('Adgang','KeyRound',()=>route('/admin',{db:db?.id}),admin&&!teamView?'active':''),
    teamNav),
-  h('div','account',h('span','avatar',initial(me.name)),h('div','who',me.name,me.admin&&h('small','muted','Administrator')),
+  h('div','account',themeButton(),h('span','avatar',initial(me.name)),h('div','who',me.name,me.admin&&h('small','muted','Administrator')),
    button('','LogOut',logout,'quiet','Log ud'))))
  root.className=(db&&!admin&&!projectView&&!teamView)?'work':'page'
  root.replaceChildren()

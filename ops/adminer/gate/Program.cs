@@ -40,8 +40,11 @@ using var localConnection = new LocalConnection();
 using var personal = new PersonalLogins(grants, catalog.Get, app.Logger);
 app.Lifetime.ApplicationStarted.Register(() => _ = personal.Run(app.Lifetime.ApplicationStopping));
 var js = File.ReadAllText("login.js");
-var html = $"""
-<!doctype html><html lang="da"><meta charset="utf-8"><title>Mercantec Data Studio</title>
+var studioTemplate = File.ReadAllText("ui/index.html");
+var darkStudio = studioTemplate.Replace("{{theme}}","dark");
+var lightStudio = studioTemplate.Replace("{{theme}}","light");
+string LoginHtml(string theme) => $"""
+<!doctype html><html lang="da"><meta charset="utf-8"><meta name="color-scheme" content="{theme}"><title>Mercantec Data Studio</title>
 <body data-issuer="{HtmlEncoder.Default.Encode(issuer)}" data-client="{HtmlEncoder.Default.Encode(client)}">
 <p><span id="status">Logger ind med Mercantec Auth…</span><a href="/" hidden>Prøv igen</a></p>
 <script src="/auth/login.js"></script></body></html>
@@ -88,6 +91,9 @@ app.Run(async ctx =>
     if (req.Method != "GET" && req.Method != "HEAD" &&
         (req.Method != "POST" || req.Headers.Origin != origin)) { res.StatusCode = 403; return; }
     var path = req.Path.Value!;
+    // Apply the browser preference before first paint. Never emit raw cookie values.
+    var light = req.Cookies["__Host-ml-theme"] == "light";
+    var scheme = light ? "light" : "dark";
     var ct = ctx.RequestAborted;
     async Task Error(int code, string error)
     {
@@ -104,7 +110,7 @@ app.Run(async ctx =>
     if (path == "/signed-out")
     {
         res.ContentType = "text/html; charset=utf-8";
-        await res.WriteAsync("""<html lang="da"><meta charset="utf-8"><title>Logget ud</title><p>Du er logget ud af databaseportalen.</p><a href="/">Log ind med Mercantec Auth</a></html>""");
+        await res.WriteAsync($"""<!doctype html><html lang="da"><meta charset="utf-8"><meta name="color-scheme" content="{scheme}"><title>Logget ud</title><p>Du er logget ud af databaseportalen.</p><a href="/">Log ind med Mercantec Auth</a></html>""");
         return;
     }
     var session = await ctx.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -139,7 +145,7 @@ app.Run(async ctx =>
         if (req.Method == "POST" || path.StartsWith("/api/")) { res.StatusCode = 401; return; }
         if (path is not ("/" or "/admin" or "/auth/callback")) { res.Redirect("/"); return; }
         res.ContentType = "text/html; charset=utf-8";
-        await res.WriteAsync(html);
+        await res.WriteAsync(LoginHtml(scheme));
         return;
     }
     if (Regex.IsMatch(path, @"\A/ui/(?:app\.js|app\.css|[a-zA-Z0-9._-]+\.woff2)\z"))
@@ -156,7 +162,7 @@ app.Run(async ctx =>
     {
         if (path == "/admin" && !admin) { res.StatusCode = 403; return; }
         res.ContentType = "text/html; charset=utf-8";
-        await res.SendFileAsync("ui/index.html",ct);
+        await res.WriteAsync(light ? lightStudio : darkStudio,ct);
         return;
     }
     var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import|lab-login|local-login|ca)\z");

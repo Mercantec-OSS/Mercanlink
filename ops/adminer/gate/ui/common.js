@@ -1,9 +1,9 @@
-import {createElement, Globe, Server, Database, DatabaseZap, Search, Star, PanelLeft, CodeXml, Plus, Play, X, Table2, FileText, Columns3,
+import {createElement, Sun, Moon, Globe, Server, Database, DatabaseZap, Search, Star, PanelLeft, CodeXml, Plus, Play, X, Table2, FileText, Columns3,
  ChevronDown, ChevronRight, ChevronLeft, ArrowUpRight, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyRound, MoreHorizontal,
  ListFilter, RotateCw, SquareTerminal, Settings2, LogOut, Users, UserPlus, Copy, Pencil, Trash2, Download, Upload,
  Layers3, Eye, LockKeyhole, Braces, Clock3, Hash, Check, ShieldCheck, Menu, CircleAlert, Square, Network, Link2, Box, BookOpen, Rows3, Folder, ClipboardList, Ellipsis, FileCode2, PanelTop, CircleHelp} from 'lucide'
 
-const icons = {Globe,Server,Database,DatabaseZap,Search,Star,PanelLeft,CodeXml,Plus,Play,X,Table2,FileText,Columns3,
+const icons = {Sun,Moon,Globe,Server,Database,DatabaseZap,Search,Star,PanelLeft,CodeXml,Plus,Play,X,Table2,FileText,Columns3,
  ChevronDown,ChevronRight,ChevronLeft,ArrowUpRight,ArrowUp,ArrowDown,ArrowLeft,ArrowRight,KeyRound,MoreHorizontal,
  ListFilter,RotateCw,SquareTerminal,Settings2,LogOut,Users,UserPlus,Copy,Pencil,Trash2,Download,Upload,
  Layers3,Eye,LockKeyhole,Braces,Clock3,Hash,Check,ShieldCheck,Menu,CircleAlert,Square,Network,Link2,Box,BookOpen,Rows3,Folder,ClipboardList,Ellipsis,FileCode2,PanelTop,CircleHelp}
