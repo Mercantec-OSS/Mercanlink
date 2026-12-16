@@ -2,13 +2,34 @@
 
 Den eksisterende API bruger fortsat den oprindelige database indtil et kontrolleret skift. Den almindelige docker-compose.yml kræver ML_LEGACY_PASSWORD i Dokploy eller en lokal .env. En eksisterende volume skal have sin nuværende kode. Skift først rollen i PostgreSQL ved rotation.
 
-## Adgang for udviklere
+## Databaseportalen
 
-Åbn [Adminer](https://db.mercanlink.dk), log ind med Mercantec Auth og vælg DEV eller PROD. Brug dit personlige PostgreSQL-login til det valgte miljø. Log ud af Adminer, før du skifter miljø. Brug af Mercantec Auth alene giver ingen databaseadgang.
+Åbn [Databaser](https://db.mercanlink.dk), log ind med Mercantec Auth, og vælg **Åbn**. Adminer forbinder automatisk. Vælg **← Databaser** for at skifte database. **Log ud** afslutter kun den lokale portalsession.
 
-Dokploy kører docker-compose.adminer.yml separat. Cloudflare-tunnelen peger på localhost:9304. Gatewayen validerer Mercantec Auth og videresender til Adminer på loopback i samme netværksnamespace. Begge services skal genoprettes sammen, hvis gatewayens container udskiftes. ML_ADMIN_DEV_IP og ML_ADMIN_PROD_IP skal matche databaseprojektets værdier. Adminer bruger de private Docker-navne og verificerer PostgreSQL-certifikaterne med ML_CA_FILE.
+Brugere med rollen `Admin` i Mercantec Auth kan åbne alle databaser i oversigten. Andre starter uden adgang. På [Adgang](https://db.mercanlink.dk/admin) vælger administratoren en database, søger efter en aktiv Auth-bruger på navn eller e-mail og vælger **Giv adgang**. **Fjern** tilbagekalder en særskilt tildeling fra næste forespørgsel. En igangværende SQL-kommando kan stadig afslutte. Administrators adgang følger rollen i Auth.
 
-Før import skal alle personlige login spærres midlertidigt med provision.sh disable på begge instanser. Genaktivér kun de tidligere aktive brugere efter kontrol af den importerede database med ALTER ROLE og LOGIN. Bevar eksisterende adgangskoder og rettigheder.
+| Database | Offentlig PostgreSQL-port på Hetzner | Adgang i Adminer |
+|---|---:|---|
+| Mercanlink DEV | 20543 | Ejer af applikationsdatabasen |
+| Mercanlink PROD | 20544 | Læsning |
+| PostgreSQL Demo | 20432 | Læsning |
+| Postgres Lab | 20434 | Læsning pr. aktiv booking |
+
+Rettighederne gælder også for administratorer. Vedligeholdelsesdatabasen og databaseskabeloner er udeladt. Lab henter aktive bookinger fra `ml_portal.inventory`. Tildelinger følger databasens OID på Lab-serveren. Gennemgå Lab-tildelinger ved gendannelse eller udskiftning af hele klyngen. Nye PostgreSQL-porte kræver en post i `Catalog` i `ops/adminer/gate/Portal.cs`, et godkendt mål i `ops/adminer/index.php`, TLS, en afgrænset tjenesterolle og en adgangsregel i PostgreSQL.
+
+### Drift af portalen
+
+Dokploy kører `docker-compose.adminer.yml` separat. Cloudflare-tunnelen peger på 127.0.0.1:9304. Gatewayen validerer Mercantec Auth og kontrollerer brugerens identitet og rettigheder før videresendelse til Adminer på loopback. Genopret begge containere sammen, hvis gatewayen udskiftes. Brugerne logger ind igen efter genstart. Tildelingerne bevares.
+
+- Sæt `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_CLIENT_ID` og `ML_ADMIN_HOST` i Dokploy. Registrér portalens HTTPS-origin og den eksakte callback `https://db.mercanlink.dk/auth/callback` i Mercantec Auth. Brugeropslag foretages med den aktive administrators adgangstoken.
+- Angiv `ML_DATABASE_HOST`, `ML_DEV_NETWORK`, `ML_PROD_NETWORK`, `ML_CA_FILE` og `ML_LAB_IP`. `ML_ADMIN_DEV_IP` og `ML_ADMIN_PROD_IP` skal matche databaseprojektets værdier. Portalen bruger private netværksadresser og verificerer PostgreSQL-certifikater. BigMachine skal tillade portalværtens private IP for de specifikke roller.
+- Kør `ops/adminer/roles.sql` én gang som lokal DBA pr. instans. Sæt alle fire psql-variable `dev`, `prod`, `demo` og `lab` til false undtagen den valgte instans, som sættes til true. Vælg `appdb` for DEV og PROD, `pg_demo` for Demo og `postgres` for Lab. Opret først de almindelige applikationsroller for Mercanlink og bookingtabellerne for Lab. Brug `\password` til at sætte særskilte tilfældige koder.
+- Under `ML_PORTAL_DIR` monteres `credentials/{dev,prod,demo,lab}.password` for de tilsvarende `ml_web_*`-roller og `demo-ca.crt` til Adminer. Kun gatewayen skal have `catalog.password` til `ml_web_catalog` og skriveadgang til `state`. Begræns filadgang til de respektive containerbrugere og hold hemmeligheder uden for Git.
+- `state/access.db` er en separat SQLite-database med Auth-id for administrator og modtager, database-id, handling og tidspunkt. Tag en konsistent, beskyttet kopi med SQLite backup, og gennemgå tildelinger efter gendannelse. PostgreSQL-arkivet omfatter ikke denne fil.
+
+## Direkte PostgreSQL-forbindelser
+
+Eksterne SQL-klienter på TCP bruger fortsat særskilte personlige PostgreSQL-login. Tildelinger på hjemmesiden gælder kun i portalen. Ved spærring skal eventuelle direkte login håndteres separat.
 
 | Miljø | DNS-navn | Port | Database | Rettighed |
 |---|---|---:|---|---|
@@ -21,7 +42,7 @@ Brug udleveret personligt brugernavn og en særskilt kode pr. miljø. Hent ca.cr
 Host=mercanlink-db.mercantec.tech;Port=20543;Database=appdb;Username=dev_navn;SSL Mode=VerifyFull;Root Certificate=C:\certs\ca.crt
 ```
 
-Sæt koden med NpgsqlConnectionStringBuilder fra lokal sikker opbevaring. Brug port 20544 til PROD. Brug ikke produktionsintegrationer, rigtige beskeder eller delte medielagre ved lokal test med DEV. Kopien indeholder rigtige data. Gennemgå aktive tokens og andre følsomme felter før adgang gives.
+Sæt koden med NpgsqlConnectionStringBuilder fra lokal sikker opbevaring. Brug port 20544 til PROD. Brug ikke produktionsintegrationer, rigtige beskeder eller delte medielagre ved lokal test med DEV. Efter import vil DEV indeholde rigtige data. Gennemgå aktive tokens og andre følsomme felter før adgang gives.
 
 ## Infrastruktur
 
@@ -30,6 +51,8 @@ Kør docker-compose.database.yml som separat Dokploy-stack. Begge services bruge
 På Hetzner benyttes MainHost-proxyens direkte DNS-regel på 20544 og en portregel på 20543 til samme vært. Begge bruger Twingate til Dokploy. Fjernelse af den direkte DNS-regel kan påvirke begge miljøer. Bekræft efter netværksændringer, at kun de tilsigtede ruter tillader login, at VerifyFull virker, og at ukrypterede login afvises.
 
 ## Skift af database
+
+Før import skal portalen lukkes for DEV og PROD. Notér aktive roller, spær personlige login med `provision.sh disable` og sæt de relevante tjenesteroller, herunder `ml_web_dev` og `ml_web_prod` på hver sin instans, til `NOLOGIN`. Afslut aktive forbindelser, og kontrollér at kun postgres kan logge ind. Genaktivér kun de tilsigtede roller med `ALTER ROLE … LOGIN` efter validering. Bevar eksisterende adgangskoder.
 
 1. Kontrollér alle datakilder, aktive forbindelser og Neon-gren. Eksportér hver kilde med pg_dump -Fc med kompatibel version, direkte forbindelse og TLS. Opbevar eksporterne krypteret og brug kun beskyttet midlertidigt lager under import.
 2. Kør bash ops/rehearse.sh neon.dump docker.dump. Scriptet sammenligner rækker og sekvenser fra to midlertidige gendannelser. Sammenlign også schema-only eksport, udvidelser og migrationshistorik. Afklar uoverensstemmelser før fortsættelse. Ingen automatisk overskrivning.
