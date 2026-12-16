@@ -91,6 +91,7 @@ sealed partial class Grants
             FROM projects p
             WHERE ($id IS NULL OR p.id=$id)
               AND ($admin OR EXISTS (SELECT 1 FROM my_teams t WHERE t.project_id=p.id)
+                  OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=$user)
                   OR EXISTS (SELECT 1 FROM my_databases d WHERE d.project_id=p.id))
             ORDER BY p.name_key
             """;
@@ -229,11 +230,12 @@ sealed partial class Grants
             INSERT INTO projects(id,name,name_key,version,description) VALUES($id,$name,$key,$version,$description)
                 ON CONFLICT(id) DO UPDATE SET name=$name,name_key=$key,version=$version,description=$description;
             DELETE FROM project_teams WHERE project_id=$id;
-            DELETE FROM project_databases WHERE project_id=$id;
+            DELETE FROM project_databases WHERE project_id=$id
+                AND db_id NOT IN (SELECT value FROM json_each($snapshot,'$.DatabaseIds'));
             DELETE FROM project_urls WHERE project_id=$id;
             INSERT INTO project_teams(project_id,team_id)
                 SELECT $id,json_extract(value,'$.Id') FROM json_each($snapshot,'$.Teams');
-            INSERT INTO project_databases(project_id,db_id)
+            INSERT OR IGNORE INTO project_databases(project_id,db_id)
                 SELECT $id,value FROM json_each($snapshot,'$.DatabaseIds');
             INSERT INTO project_access(project_id,team_id,db_id,access_level)
                 SELECT $id,json_extract(value,'$.TeamId'),json_extract(value,'$.DatabaseId'),json_extract(value,'$.AccessLevel')

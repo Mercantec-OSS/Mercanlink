@@ -73,6 +73,8 @@ try
     Check(!clean.List(admin, true).ContainsKey((admin,"prod")));
 
     passed += TeamChecks.Run(Path.Combine(folder.FullName, "teams.db"));
+    passed += JoinChecks.Run(Path.Combine(folder.FullName, "joins.db"));
+    passed += MembershipChecks.Run(Path.Combine(folder.FullName, "people.db"));
     passed += LinkChecks.Run(Path.Combine(folder.FullName, "links.db"));
     passed += ProjectChecks.Run(folder.FullName);
     passed += await PersonalChecks.Run(Path.Combine(folder.FullName, "personal.db"));

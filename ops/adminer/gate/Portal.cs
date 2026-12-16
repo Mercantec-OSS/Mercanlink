@@ -137,6 +137,10 @@ sealed partial class Grants
         q.ExecuteNonQuery();
         q.CommandText = ProjectSchema;
         q.ExecuteNonQuery();
+        q.CommandText = MembershipSchema;
+        q.ExecuteNonQuery();
+        q.CommandText = JoinSchema;
+        q.ExecuteNonQuery();
         MigrateProjectLinks(db,migration);
         q.CommandText = PersonalSchema;
         q.ExecuteNonQuery();

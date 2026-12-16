@@ -29,13 +29,21 @@ En administrator i Mercantec Auth kan vælge **Nyt projekt** eller **Rediger pro
 
 Under **Projektlinks** kan du tilføje flere adresser til en frontend, et API eller et GitHub-repo. Indsæt en HTTP- eller HTTPS-adresse med valgfri sti, eller skriv `ejer/repo` for GitHub. Undlad adgangskoder, API-nøgler og tokens. Gem projektet for at offentliggøre ændringerne. Linkene ændrer ingen forbindelser eller rettigheder på eksterne tjenester.
 
-Medlemmer af projektets teams og personer med adgang til mindst én tilknyttet database kan se projektets beskrivelse og alle links. Det gælder også et team, der har **Ingen adgang** til samtlige databaser. Brugere ser kun egne teams og de databaser, de har adgang til. En fjernet projekttildeling påvirker hverken personlige invitationer, direkte teamadgang eller andre projekter. Ved sletning fjernes projektet, dets links og projektadgang. Selve databaserne, deres indhold og teams bevares.
+Åbn projektet som administrator, og vælg **Nyt team**. Angiv navn, vælg eventuelt medlemmer fra Mercantec Auth og indstil rettighederne for hver database. Teamet oprettes og knyttes til projektet i samme handling.
+
+Vælg **Inviter bruger** og søg i Mercantec Auth. Med **Kun dette projekt** kan du vælge adgang pr. database og senere ændre eller fjerne den under **Personlig adgang**. Vælger du et team, bliver brugeren medlem på tværs af alle teamets projekter. Begge valg træder i kraft ved bekræftelse i Data Studio. Der sendes ingen e-mail.
+
+Personligt inviterede, medlemmer af projektets teams og personer med adgang til mindst én tilknyttet database kan se projektets beskrivelse og alle links. Vælg **Ingen adgang** på alle databaser for kun at dele projekt og links. Delte databaser kan gøre andre projekters links synlige. I projektet ser brugere kun egne teams og de databaser, de har adgang til. Når en database kobles fra, fjernes også personlige tildelinger til den gennem projektet. Ved sletning fjernes projektet, dets links og projektadgang. Databaser, teams og uafhængige tildelinger bevares.
 
 Ved opgraderingen migreres links i `state/access.db` i én transaktion. DEV og PROD samles under Mercanlink, når der findes gamle links til mindst én af dem. Det eksisterende Mercanlink-teams direkte DEV- og PROD-tildelinger flyttes til projektet uden at ændre niveauerne. Demo og hver Lab-booking med links får et separat projekt. De oprindelige links bevares i `legacy_project_links`. Gennemgå Lab-koblinger ved udskiftning af klyngen, da de følger databasens OID. Ved tilbagerulning skal portalens database og kode passe sammen.
 
 ### Teams
 
-En administrator kan oprette et [team i Data Studio](https://db.mercantec.tech/admin?view=teams) og vælge medlemmer fra Mercantec Auth. Gem teamet, og tilknyt det via **Projekter**. Brug **Direkte databaseadgang** til tildelinger, som skal gælde uafhængigt af et projekt. Nye teams starter uden adgang.
+Alle, der er logget ind, kan finde [Teams](https://db.mercantec.tech/?view=teams). Som bruger ser du teamnavne og din egen status. Vælg **Ansøg**, skriv eventuelt en besked, og send den. Du kan trække en afventende ansøgning tilbage, opdatere status og søge igen efter et afslag. Ansøgningen giver i sig selv ingen adgang.
+
+Administratorer behandler ansøgninger under [Teams → Ansøgninger](https://db.mercantec.tech/admin?view=teams). Gennemgå teamets projekter og databaseadgang før godkendelse. Hvis teamet eller dets projekter er ændret, skal du gennemgå de nye oplysninger. En administrator kan ikke godkende sin egen ansøgning. Når en bruger bliver medlem, fjernes ansøgningen automatisk, også hvis brugeren blev inviteret direkte til teamet.
+
+Fra teamoversigten kan administratorer også oprette et team uden projekt og vælge medlemmer fra Mercantec Auth. Brug **Direkte databaseadgang** til tildelinger, som skal gælde uafhængigt af et projekt.
 
 Det højeste niveau fra personlige invitationer, projekter og direkte teamtildelinger gælder pr. database. Hvis et hold kun læser PROD, kan en bruger med en personlig redigeringstilladelse stadig skrive. Når tilladelsen fjernes, har brugeren stadig holdets læseadgang. For at fjerne al adgang skal du gennemgå både de personlige tildelinger og teammedlemskaberne. En administrator beholder sin grundadgang. Et medlemskab, som en administrator har givet sig selv, kræver fortsat Admin-rollen.
 

@@ -9,7 +9,7 @@
         const admin = location.pathname === "/admin";
         const search = new URLSearchParams(location.search);
         const db = search.get("db");
-        const teams = admin && search.get("view") === "teams";
+        const teams = search.get("view") === "teams";
         const view = !admin ? search.get("view") : null;
         const team = teams || view === "projects" ? search.get("team") : null;
         const project = view === "projects" ? search.get("project") : null;

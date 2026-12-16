@@ -1,4 +1,5 @@
 import './projects.css'
+import {projectPeople} from './projectPeople.js'
 import {h, api, icon, input, select, field, button, toast, loading, failed, empty, friendly, badge, right, dialog, num} from './common.js'
 import {projectLinks} from './links.js'
 
@@ -61,7 +62,7 @@ export function projects(root,{me,params,route,refreshMe}){
    me.admin&&button('Nyt projekt','Plus',create,'primary')))
   if(!list.length&&!db&&!team){
    root.append(h('div','panel',me.admin?empty('Opret dit første projekt','Saml databaser og links, og vælg, hvilke teams der skal have adgang.',button('Opret projekt','Folder',create)):
-    empty('Ingen projekter endnu','Projekter vises her, når du får adgang.')))
+    empty('Ingen projekter endnu','Projekter vises her, når du får adgang.',button('Find et team','Users',()=>route('/',{view:'teams'})))))
    return
   }
   const entries=list.sort(byName).map(p=>{
@@ -111,6 +112,7 @@ export function projects(root,{me,params,route,refreshMe}){
    h('section','panel pad project-access',h('h2','','Teams og adgang',total(p.teams.length)),
     h('p','muted','Her ser du adgangen gennem dette projekt. '+note),
     matrix(p.teams,p.databaseIds,accessMap(p))))
+  if(me.admin)root.append(projectPeople(p,{me,route,refreshMe,signal,reload:()=>show(p.id)}))
  }
 
  function matrix(teams,ids,grants,onChange,previous=grants){
@@ -269,8 +271,11 @@ export function projects(root,{me,params,route,refreshMe}){
    if(attached.length)summary.push(h('p','',h('strong','','Tilknyttes '),attached.join(', ')))
    if(detached.length)summary.push(h('p','',h('strong','','Frakobles '),detached.join(', ')))
    if(attached.length||links.length||data.description)summary.push(h('p','muted',
-    'Tilknyttede teams og brugere med adgang til mindst én af databaserne kan se projektets beskrivelse og links.'))
-   if(links.length)summary.push(h('p','muted','Alle tilknyttede teams og brugere med adgang til mindst én af databaserne kan se projektets links.'))
+    'Personligt inviterede, tilknyttede teams og brugere med adgang til mindst én af databaserne kan se projektets beskrivelse og links.'))
+   const lost=(me.projectAssignments||[]).filter(a=>a.projectId===p.id&&!databaseIds.has(a.databaseId))
+   const affected=new Set(lost.map(a=>a.userId)).size
+   if(affected)summary.push(h('p','warning','Personlige tildelinger fjernes også på de frakoblede databaser. Det berører '+
+    affected+(affected===1?' person.':' personer.')))
    if(changes.length){
     summary.push(h('h3','','Ændringer i projektadgang'),h('div','project-review',changes.map(({teamId,databaseId})=>{
      const key=pair(teamId,databaseId)
@@ -282,11 +287,11 @@ export function projects(root,{me,params,route,refreshMe}){
      'Redigering giver alle teammedlemmer mulighed for at tilføje, ændre, slette og importere data.',
      editors.some(a=>catalog.get(a.databaseId)?.canDdl)&&' I DEV kan de også ændre databasestrukturen.'))
     summary.push(h('p','muted','Andre adgange bevares. '+note))
-   }else summary.push(h('p','muted','Projektet ændrer ingen databaseadgange.'))
+   }else if(!lost.length)summary.push(h('p','muted','Projektet ændrer ingen databaseadgange.'))
    dialog(create?'Opret projekt?':'Gem ændringer?',summary,()=>commit(false,data),create?'Opret projekt':'Gem ændringer')
   }
   function remove(){
-   dialog('Slet projekt?',[h('p','',h('strong','',p.name),' og projektets links slettes. Alle tildelinger gennem projektet fjernes.'),
+   dialog('Slet projekt?',[h('p','',h('strong','',p.name),' og projektets links slettes. Personlige invitationer og teamadgang gennem projektet fjernes.'),
     h('p','muted','Databaser, teams og adgang fra andre projekter, teams og personlige tildelinger bevares.'),
     dirty&&h('p','warning','Ugemte ændringer går tabt.')],()=>commit(true,{version:p.version}),'Slet projekt',true)
   }

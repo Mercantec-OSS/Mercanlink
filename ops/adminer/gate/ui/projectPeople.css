@@ -1,0 +1,49 @@
+.project-people{margin-top:20px}
+.project-people>.muted{font-size:13px}
+.project-people .search{max-width:380px}
+.pp-people{max-height:min(480px,60dvh);overflow:auto;overscroll-behavior:contain}
+.pp-people .person:last-child{padding-bottom:0}
+.pp-people .person:first-child:last-child{padding-bottom:4px}
+.project-people .name,.pp-dialog .name,.pp-dialog strong{overflow-wrap:anywhere}
+.pp-people .name small,.pp-dialog .name small{margin:3px 0 0}
+dialog:has(.pp-dialog){width:min(650px,95%);max-height:93dvh}
+dialog:has(.pp-dialog) .dialogbody{padding:20px 24px;max-height:calc(93dvh - 144px)}
+dialog:has(.pp-dialog) .pp-back{margin-right:auto}
+.pp-dialog{gap:16px}
+.pp-dialog p,.pp-dialog small,.pp-directory .muted{font-size:13px}
+.pp-dialog .warning{margin-block:0}
+.pp-dialog :is(.warning,.pp-results,.pp-selected,.pp-scope-preview):empty{display:none}
+.pp-context,.pp-grant{display:flex;align-items:center;gap:12px}
+.pp-context{color:var(--accent);border-bottom:1px solid var(--line);padding-bottom:12px}
+.pp-directory{gap:8px}
+.pp-directory .person{flex-wrap:nowrap;gap:8px;padding:8px 0}
+.pp-directory .person:first-child{border-top:none}
+.pp-directory .person>.badge,.pp-directory .person>button{flex:none}
+.pp-selected,.pp-results{max-height:min(240px,36dvh);overflow:auto;overscroll-behavior:contain;padding:0 12px;border-radius:var(--radius);background:var(--side)}
+.pp-selected{max-height:min(174px,28dvh);border:1px solid var(--line)}
+.pp-grant{padding:9px 0;border-top:1px solid var(--line);justify-content:space-between}
+.pp-grant .name{flex:1}
+.pp-grant .actions{justify-content:flex-end}
+.pp-grant select{width:148px}
+.pp-grant select:has(option[value="read"]:checked){color:var(--accent);border-color:var(--accent)}
+.pp-grant select:has(option[value="edit"]:checked){color:var(--green);border-color:var(--green)}
+.pp-grant select option{color:var(--body);background:var(--bg)}
+.pp-levels h3{margin-bottom:8px}
+.pp-levels p{margin-top:6px}
+@media(max-width:740px){
+ .project-people{margin-top:12px}
+ .project-people .line>.actions{width:100%}
+ .project-people .line>.actions button{flex:1;font-size:13px;padding-inline:8px}
+ .pp-people .avatar{display:none}
+ .pp-people .person>.actions button{padding-inline:6px;gap:5px}
+ dialog:has(.pp-dialog) .dialogbody{padding:16px}
+ dialog:has(.pp-dialog) footer{padding:12px}
+ dialog:has(.pp-dialog) footer button{font-size:13px;padding-inline:8px}
+ .pp-grant select{width:136px;padding-inline:8px}
+ .pp-grant .actions{max-width:55%}
+}
+@media(max-width:430px){
+ .pp-people .person>.actions{width:100%;justify-content:flex-end}
+ dialog:has(.pp-dialog) footer:has(.pp-back) button[type=submit]{flex-basis:100%}
+ dialog:has(.pp-dialog) .dialogbody{max-height:calc(93dvh - 192px)}
+}

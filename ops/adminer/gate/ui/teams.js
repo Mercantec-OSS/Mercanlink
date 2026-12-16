@@ -1,4 +1,5 @@
 import './teams.css'
+import {approvalQueue} from './join.js'
 import {h, api, icon, input, select, field, button, toast, loading, failed, empty, friendly, badge, dialog, num} from './common.js'
 
 const levels={none:'Ingen adgang',read:'Kun læsning',edit:'Redigering'}
@@ -8,7 +9,7 @@ const searchBox=term=>h('div','search',icon('Search'),term)
 const sortBy=key=>(a,b)=>key(a).localeCompare(key(b),'da',{numeric:true})
 const teamRoute=team=>({view:'teams',team})
 
-export function teams(root,{me,params,route,refreshMe}){
+export function teams(root,{me,params,route,refreshMe,reload,updatePending}){
  const controller=new AbortController(),{signal}=controller
  const catalog=new Map(me.databases.map(d=>[d.id,d]))
  const selected=params.get('team')
@@ -53,6 +54,7 @@ export function teams(root,{me,params,route,refreshMe}){
   root.append(h('section','headline',h('div','',h('h1','','Teams',total),
    h('p','muted','Saml medlemmer, og knyt teamet til et eller flere projekter.')),
    button('Nyt team','Plus',create,'primary')))
+  root.append(approvalQueue({me,route,refreshMe,signal,reload,updatePending}))
   if(!list.length){
    root.append(h('section','panel team-empty',icon('Users',30),h('h2','','Opret dit første team'),
     h('p','muted','Vælg medlemmer fra Mercantec Auth og et adgangsniveau for hver database.'),

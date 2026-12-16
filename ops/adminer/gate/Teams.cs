@@ -57,6 +57,10 @@ sealed partial class Grants
               JOIN teams t ON t.id=m.team_id JOIN project_access a ON a.team_id=t.id
               JOIN projects p ON p.id=a.project_id
               WHERE m.user_id=$user AND ($admin OR m.added_by<>m.user_id)
+            UNION ALL
+            SELECT a.db_id,a.access_level,'Personlig adgang',p.name
+              FROM project_member_access a JOIN projects p ON p.id=a.project_id
+              WHERE a.user_id=$user
             ORDER BY 1,3,4
             """;
         q.Parameters.AddWithValue("$user", user.ToString());
@@ -114,6 +118,16 @@ sealed partial class Grants
     public Team SaveTeam(TeamChange change, Guid actor, IReadOnlySet<Guid> activeUsers,
         IReadOnlyList<Target> targets)
     {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        var saved = WriteTeam(db,tx,change,actor,activeUsers,targets);
+        tx.Commit();
+        return saved;
+    }
+
+    private static Team WriteTeam(SqliteConnection db, SqliteTransaction tx, TeamChange change, Guid actor,
+        IReadOnlySet<Guid> activeUsers, IReadOnlyList<Target> targets)
+    {
         var name = change.Name?.Trim().Normalize(NormalizationForm.FormC);
         if (string.IsNullOrWhiteSpace(name) || name.Length > 80 || name.Any(char.IsControl))
             throw new TeamProblem("Teamnavnet skal være mellem 1 og 80 tegn.");
@@ -121,8 +135,6 @@ sealed partial class Grants
             || change.MemberIds == null || change.Databases == null)
             throw new TeamProblem("Ugyldige teamoplysninger.");
 
-        using var db = Open();
-        using var tx = db.BeginTransaction();
         var previous = change.Id.HasValue ? Current(db,tx,change.Id.Value,change.Version) : null;
         var members = new HashSet<Guid>();
         var existing = previous?.MemberIds.ToHashSet() ?? [];
@@ -175,7 +187,6 @@ sealed partial class Grants
             INSERT INTO team_events(team_id,version,actor,snapshot) VALUES($id,$version,$actor,$snapshot);
             """;
         q.ExecuteNonQuery();
-        tx.Commit();
         return team;
     }
 

@@ -181,8 +181,14 @@ app.Run(async ctx =>
     }
     if (path.StartsWith("/api/"))
     {
+        if (req.Headers["X-Portal"] != "1") { await Error(403,"Ingen adgang."); return; }
+        if (MembershipApi.Matches(path))
+        {
+            await MembershipApi.Handle(ctx,path,admin,ticket,grants,directory,catalog,personal);
+            return;
+        }
         var readProjects = path == "/api/projects" && req.Method == "GET";
-        if (req.Headers["X-Portal"] != "1" || (path != "/api/me" && !readProjects && !admin))
+        if (path != "/api/me" && !readProjects && !admin)
         { await Error(403,"Ingen adgang."); return; }
         if (path == "/api/me" || readProjects)
         {
@@ -197,6 +203,8 @@ app.Run(async ctx =>
                 return;
             }
             await res.WriteAsJsonAsync(new { actor.Name, actor.Sub, admin, databases, projects,
+                pendingJoins = admin ? grants.PendingJoins().Count : 0,
+                projectAssignments = admin ? grants.ProjectAssignments() : [],
                 teamAccess = sources.Where(pair => databases.Any(t => t.Id == pair.Key)).ToDictionary(),
                 labUnavailable = admin && !all.Any(t => t.Cluster == "lab") },ct);
             return;
