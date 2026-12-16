@@ -1,18 +1,23 @@
 #!/bin/bash
 # Run every minute on the Dokploy host. Requires the PROD container name.
 set -eu
-: "${ML_CONTAINER:?}" "${ML_ALERT_URL:?}" "${ML_STATE_DIR:?}"
+: "${ML_CONTAINER:?}" "${ML_STATE_DIR:?}"
 umask 077
 mkdir -p "$ML_STATE_DIR"
 cd "$ML_STATE_DIR"
 alert() {
+  logger -p user.crit -t mercanlink-backup "Backup or WAL verification failed on $ML_CONTAINER"
+  [[ -n "${ML_ALERT_URL:-}" ]] || return 0
   curl --fail --silent --max-time 10 -H 'Content-Type: application/json' \
-    --data '{"severity":"critical","service":"mercanlink-prod","message":"Backup or WAL verification failed"}' "$ML_ALERT_URL"
+    --data '{"severity":"critical","service":"mercanlink-prod","message":"Backup or WAL verification failed"}' "$ML_ALERT_URL" || logger -p user.crit -t mercanlink-backup "Webhook failed"
 }
 backup() { docker exec -u postgres "$ML_CONTAINER" backup.sh "$@"; }
 now=$(date +%s)
 last=$(cat verified 2>/dev/null || echo 0)
-if (( now-last >= 600 )); then alert; fi
+failed=$(docker exec -u postgres "$ML_CONTAINER" psql -X -At -d appdb -c 'SELECT failed_count FROM pg_stat_archiver')
+if (( failed > $(cat failures 2>/dev/null || echo 0) )); then alert; fi
+echo "$failed" >failures
+if (( last > 0 && now-last >= 600 )); then alert; fi
 if (( now-last >= 240 )); then
   if timeout 110 docker exec -u postgres "$ML_CONTAINER" backup.sh check; then
     echo "$now" >verified

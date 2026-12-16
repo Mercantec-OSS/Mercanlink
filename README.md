@@ -1,5 +1,7 @@
 # Mercantec-Space
 
+Se [databaseguiden](ops/README.md) for adgang til DEV og PROD, TLS, migrering og gendannelse. Den oprindelige Compose-fil kræver nu `ML_LEGACY_PASSWORD` i miljøet.
+
 Mercantec-Space er en platform for socialt og fagligt fællesskab for nuværende og tidligere elever på Mercantec. Projektet består af en .NET backend, Discord bot, PostgreSQL database og en Svelte 5 admin frontend.
 
 ## Projektstruktur
