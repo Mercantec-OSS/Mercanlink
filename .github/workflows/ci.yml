@@ -74,10 +74,36 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      - name: Verify the production database and separate migration job
+        env:
+          ML_PROD_NETWORK: ci_prod
+          ML_CA_FILE: /test/ca.crt
+          ML_API_PASSWORD: test-api
+          ML_MIGRATION_PASSWORD: test-migrations
+          ML_MINIO_IMAGE: local/minio:ci
+          MINIO_ROOT_USER: test-user
+          MINIO_ROOT_PASSWORD: test-storage
+          DEFAULT_CONNECTION: Host=unused.invalid
+        run: |
+          docker compose -f docker-compose.yml config --format json | jq -e '
+            .networks.prod.external and .networks.prod.name == "ci_prod" and
+            (.services.db == null) and
+            (.services.backend.networks | has("prod")) and
+            (.services.backend.environment.DEFAULT_CONNECTION |
+              startswith("Host=ml-prod;Port=5432;Database=appdb;Username=ml_api;") and
+              contains("SSL Mode=VerifyFull;Root Certificate=/etc/ml/ca.crt")) and
+            .services.backend.environment.MIGRATE_ON_START == "false" and
+            .services.backend.environment.EVENTS_SEED_DEFAULTS == "false" and
+            .services.minio.image == .services["minio-init"].image'
+          docker compose -f docker-compose.cutover.yml --profile maintenance config --format json | jq -e '
+            (.services.backend == null) and
+            (.services.migrate.environment.MIGRATION_CONNECTION |
+              startswith("Host=ml-prod;Port=5432;Database=appdb;Username=ml_migrate;"))'
+
       - name: Build backend image
         uses: docker/build-push-action@v6
         with:
-          context: ./Backend
+          context: .
           file: ./Backend/Dockerfile
           push: false
           tags: mercantec-space-backend:ci

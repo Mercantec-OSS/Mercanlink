@@ -14,6 +14,22 @@ using Backend.Data;
 using Backend.Models;
 using Microsoft.EntityFrameworkCore;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Backend.Tests")]
+
+// Discord.Net 3.17 creates a new CurrentUser on READY but restores the same
+// instance on RESUMED, without raising Ready again. A bot ID spans sessions.
+internal sealed class DiscordSessionReadiness<TUser> where TUser : class
+{
+    private volatile TUser? _readyUser;
+
+    public void MarkReady(TUser user) => _readyUser = user;
+    public void Reset() => _readyUser = null;
+
+    public bool IsReady(ConnectionState connection, LoginState login, TUser? currentUser) =>
+        connection == ConnectionState.Connected && login == LoginState.LoggedIn &&
+        currentUser is not null && ReferenceEquals(currentUser, _readyUser);
+}
+
 public class DiscordBotService
 {
     private readonly DiscordSocketClient _client;
@@ -31,8 +47,7 @@ public class DiscordBotService
     private DateTime? _lastReadyUtc;
     private DateTime? _lastDisconnectUtc;
     private string? _lastDisconnectReason;
-    private bool _isReady;
-    private bool _isConnected;
+    private readonly DiscordSessionReadiness<SocketSelfUser> _session = new();
 
     public DiscordBotService(IConfiguration config, IServiceProvider serviceProvider)
     {
@@ -71,8 +86,7 @@ public class DiscordBotService
 
     public async Task StartAsync()
     {
-        _isReady = false;
-        _isConnected = false;
+        _session.Reset();
 
         _client.Log += LogAsync;
         _client.Connected += HandleConnectedAsync;
@@ -80,9 +94,9 @@ public class DiscordBotService
         _client.LatencyUpdated += HandleLatencyUpdatedAsync;
         _client.Ready += async () =>
         {
-            _isReady = true;
             _lastReadyUtc = DateTime.UtcNow;
             UpdateGatewayActivity();
+            _session.MarkReady(_client.CurrentUser);
             Console.WriteLine($"Bot er forbundet til {_client.Guilds.Count} servere!");
             foreach (var guild in _client.Guilds)
             {
@@ -125,20 +139,22 @@ public class DiscordBotService
 
     public ulong GuildId => _guildId;
 
-    public bool IsReady => _isReady && _isConnected;
+    public bool IsReady => _session.IsReady(_client.ConnectionState, _client.LoginState, _client.CurrentUser);
 
     public DiscordHealthSnapshot GetHealthSnapshot()
     {
+        var connection = _client.ConnectionState;
+        var login = _client.LoginState;
         return new DiscordHealthSnapshot
         {
-            IsConnected = _isConnected,
-            IsReady = _isReady,
+            IsConnected = connection == ConnectionState.Connected,
+            IsReady = _session.IsReady(connection, login, _client.CurrentUser),
             LastGatewayActivityUtc = _lastGatewayActivityUtc,
             LastReadyUtc = _lastReadyUtc,
             LastDisconnectUtc = _lastDisconnectUtc,
             LastDisconnectReason = _lastDisconnectReason,
-            ConnectionState = _client.ConnectionState.ToString(),
-            LoginState = _client.LoginState.ToString()
+            ConnectionState = connection.ToString(),
+            LoginState = login.ToString()
         };
     }
 
@@ -549,8 +565,7 @@ public class DiscordBotService
 
     public async Task StopAsync()
     {
-        _isConnected = false;
-        _isReady = false;
+        _session.Reset();
         await _client.LogoutAsync();
         await _client.StopAsync();
     }
@@ -720,15 +735,12 @@ public class DiscordBotService
 
     private Task HandleConnectedAsync()
     {
-        _isConnected = true;
         UpdateGatewayActivity();
         return Task.CompletedTask;
     }
 
     private Task HandleDisconnectedAsync(Exception exception)
     {
-        _isConnected = false;
-        _isReady = false;
         _lastDisconnectUtc = DateTime.UtcNow;
         _lastDisconnectReason = exception?.Message ?? "Unknown disconnect reason";
         return Task.CompletedTask;

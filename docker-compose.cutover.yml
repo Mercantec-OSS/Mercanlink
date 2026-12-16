@@ -1,27 +1,13 @@
-# Apply together with docker-compose.yml only after verified import.
+# Optional, one-shot migration job. The running application never needs this credential.
 services:
-  db:
-    profiles: [legacy]
-  backend:
-    depends_on: !override
-      minio:
-        condition: service_started
-      minio-init:
-        condition: service_completed_successfully
-    environment:
-      DEFAULT_CONNECTION: ${ML_API_CONNECTION:?required}
-      MIGRATE_ON_START: "false"
-      EVENTS_SEED_DEFAULTS: "false"
-    volumes:
-      - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
-    networks:
-      - prod
   migrate:
     profiles: [maintenance]
-    build: ./Backend
+    build:
+      context: .
+      dockerfile: Backend/Dockerfile
     command: ["--migrate-only"]
     environment:
-      MIGRATION_CONNECTION: ${ML_MIGRATION_CONNECTION:?required}
+      MIGRATION_CONNECTION: Host=ml-prod;Port=5432;Database=appdb;Username=ml_migrate;Password=${ML_MIGRATION_PASSWORD:?required};SSL Mode=VerifyFull;Root Certificate=/etc/ml/ca.crt;Application Name=MercanlinkMigrate
     volumes:
       - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
     networks: [prod]

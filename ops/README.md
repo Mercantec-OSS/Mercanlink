@@ -1,6 +1,15 @@
 # Mercanlink PostgreSQL
 
-Den eksisterende API bruger fortsat den oprindelige database indtil et kontrolleret skift. Den almindelige docker-compose.yml kræver ML_LEGACY_PASSWORD i Dokploy eller en lokal .env. En eksisterende volume skal have sin nuværende kode. Skift først rollen i PostgreSQL ved rotation.
+## Produktion på Dokploy
+
+`docker-compose.yml` kører API, Discord og baggrundsjobs mod `ml-prod:5432/appdb` med rollen `ml_api`. Databasen og dens backup kører i den selvstændige stack fra `docker-compose.database.yml`. Kun backend i applikationsstacken kobles til det private PROD-netværk. Frontend kalder API'et gennem nginx. DEV bruges særskilt til udvikling.
+
+- Angiv `ML_PROD_NETWORK` med PROD-netværkets fulde Docker-navn og `ML_CA_FILE` med værtsstien til CA-certifikatet. Backend monterer certifikatet skrivebeskyttet og validerer servernavnet med VerifyFull.
+- Aktivér `ml_api` med `provision.sh service ml_api` på PROD. Gem den samme tilfældige hex-kode som `ML_API_PASSWORD` i Dokploy. Compose opbygger selv `DEFAULT_CONNECTION`. Fjern gamle forbindelsesstrenge fra Dokploy. Automatiske skemaændringer og seeding er slået fra.
+- Angiv `ML_MINIO_IMAGE` med det versionslåste serverimage, som indeholder både `mc` og `curl`. Produktionsværten har en kopi af det kørende image i `~/mercanlink-db/snapshots/minio-20250907.tar.gz`. Ved flytning skal du kontrollere den tilhørende SHA-256 og indlæse arkivet med `docker image load -i` før deploy. Brug de eksisterende `MINIO_ROOT_USER` og `MINIO_ROOT_PASSWORD` fra Dokploy. Bevar MinIO-volumen.
+- Deploy med `docker compose up -d --build`. Tjek backendens `/health` på port 9301, en offentlig API-læsning og TLS-sessionen for `ml_api` i PROD. Frontendens egen `/health` tester kun nginx.
+
+Ved skemaændringer aktiveres `ml_migrate` særskilt. Sæt `ML_MIGRATION_PASSWORD` midlertidigt i det beskyttede vedligeholdelsesmiljø sammen med `ML_CA_FILE` og `ML_PROD_NETWORK`. Kør `docker compose -f docker-compose.cutover.yml --profile maintenance run --rm --build migrate`. Deaktivér migreringsrollen efter kontrol. API'et har ingen migreringskode.
 
 ## Mercantec Data Studio
 
@@ -117,13 +126,13 @@ På Hetzner benyttes MainHost-proxyens direkte DNS-regel på 20544 og en portreg
 
 Før import skal portalen lukkes for DEV og PROD. Notér aktive roller, spær personlige login med `provision.sh disable` og sæt de relevante tjenesteroller, herunder `ml_web_dev` og `ml_web_prod` på hver sin instans, til `NOLOGIN`. Afslut aktive forbindelser, og kontrollér at kun postgres kan logge ind. Genaktivér kun de tilsigtede roller med `ALTER ROLE … LOGIN` efter validering. Bevar eksisterende adgangskoder.
 
-1. Kontrollér alle datakilder, aktive forbindelser og Neon-gren. Eksportér hver kilde med pg_dump -Fc med kompatibel version, direkte forbindelse og TLS. Opbevar eksporterne krypteret og brug kun beskyttet midlertidigt lager under import.
-2. Kør bash ops/rehearse.sh neon.dump docker.dump. Scriptet sammenligner rækker og sekvenser fra to midlertidige gendannelser. Sammenlign også schema-only eksport, udvidelser og migrationshistorik. Afklar uoverensstemmelser før fortsættelse. Ingen automatisk overskrivning.
+1. Kontrollér alle datakilder og aktive forbindelser. Eksportér hver kilde med pg_dump -Fc med kompatibel version, direkte forbindelse og TLS. Opbevar eksporterne krypteret og brug kun beskyttet midlertidigt lager under import.
+2. Kør bash ops/rehearse.sh source.dump target.dump. Scriptet sammenligner rækker og sekvenser fra to midlertidige gendannelser. Sammenlign også schema-only eksport, udvidelser og migrationshistorik. Afklar uoverensstemmelser før fortsættelse. Ingen automatisk overskrivning.
 3. Afprøv import og rollback. Aftal driftsvindue. Stands API, integrationer, jobs og øvrige skrivninger, og gentag eksport samt afstemning. Bevar alle oprindelige volumes og kilder.
 4. Sæt ML_CONTAINER til den nye PROD-container og ML_STAGE til prod. Kør bash ops/import.sh godkendt.dump import-prod. Scriptet kræver en tom instans uden andre aktive loginroller. Kontrollér resultatet mod kilden. Tag en ny fuld backup.
-5. Opret adgang til ml_migrate med provision.sh service ml_migrate. Kør migrationsjobbet fra docker-compose.cutover.yml med begge Compose-filer og maintenance-profilen. Brug ML_PROD_NETWORK fra databaseprojektet, ML_CA_FILE og særskilte ML_API_CONNECTION og ML_MIGRATION_CONNECTION med Host=ml-prod, port 5432, SSL Mode=VerifyFull og Root Certificate=/etc/ml/ca.crt. Rollen ml_api må kun bruges af API'et.
+5. Ved behov for migrationer køres vedligeholdelsesjobbet som beskrevet under Produktion på Dokploy.
 6. Eksportér det validerede PROD med pg_dump -Fc. Gentag importen med ML_STAGE=dev, korrekt ML_CONTAINER og import-dev. Kontrollér indhold og uafhængighed. Kør aldrig en løbende synkronisering.
-7. Aktivér ml_api, start backend med begge Compose-filer, og kontrollér API, logins, database og Discord før driften åbnes. Undgå parallelle gamle og nye baggrundsjobs. Hvis den gamle db-container stadig kører, skal den holdes isoleret fra nye skrivninger.
+7. Aktivér ml_api, start backend med docker-compose.yml, og kontrollér API, logins, database og Discord før driften åbnes. Undgå parallelle gamle og nye baggrundsjobs. Hvis den gamle db-container stadig kører, skal den holdes isoleret fra nye skrivninger.
 8. Før nye skrivninger kan den gamle stack genstartes med den oprindelige konfiguration. Efter nye skrivninger kræver tilbagerulning en ny eksport og afstemning. Slet aldrig den gamle volume som del af skiftet.
 
 ## Roller og tests

@@ -1,5 +1,7 @@
 FROM node:20 AS build
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY . .
 
 ARG VITE_API_BASE_URL
@@ -18,7 +20,6 @@ ENV VITE_AUTH_SCOPES=$VITE_AUTH_SCOPES
 ENV VITE_AUTH_REDIRECT_URI=$VITE_AUTH_REDIRECT_URI
 ENV VITE_AUTH_LOGOUT_RETURN_URL=$VITE_AUTH_LOGOUT_RETURN_URL
 
-RUN npm install
 RUN npm run build
 
 FROM nginx:alpine

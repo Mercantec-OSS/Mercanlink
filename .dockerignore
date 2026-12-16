@@ -1,6 +1,11 @@
 **/.classpath
 **/.dockerignore
 **/.env
+**/.env.*
+**/appsettings*.json
+**/secrets.json
+**/*.pfx
+**/*.key
 **/.git
 **/.gitignore
 **/.project

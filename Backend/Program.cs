@@ -350,7 +350,7 @@ public class Program
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
         logger.LogInformation("Discord bot starter op...");
 
-        // The legacy deployment still migrates on startup until cutover.
+        // Production uses the separate --migrate-only job with its own database role.
         if (builder.Configuration.GetValue("MIGRATE_ON_START", true))
         using (var scope = app.Services.CreateScope())
         {

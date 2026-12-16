@@ -15,18 +15,17 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-COPY ["Backend.csproj", ""]
-RUN dotnet restore "Backend.csproj"
-COPY . .
-
-
-WORKDIR "/src"
-RUN dotnet build "Backend.csproj" -c $BUILD_CONFIGURATION -o /app/build
+COPY Backend/Backend.csproj Backend/
+COPY Mercantec-Space.ServiceDefaults/Mercantec-Space.ServiceDefaults.csproj Mercantec-Space.ServiceDefaults/
+RUN dotnet restore Backend/Backend.csproj
+COPY Backend/ Backend/
+COPY Mercantec-Space.ServiceDefaults/ Mercantec-Space.ServiceDefaults/
+WORKDIR "/src/Backend"
 
 # This stage is used to publish the service project to be copied to the final stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "Backend.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+RUN dotnet publish "Backend.csproj" -c $BUILD_CONFIGURATION --no-restore -o /app/publish /p:UseAppHost=false
 
 # This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final

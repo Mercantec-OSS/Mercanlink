@@ -1,6 +1,6 @@
 # Mercantec-Space
 
-Se [databaseguiden](ops/README.md) for adgang til DEV og PROD, TLS, migrering og gendannelse. Den oprindelige Compose-fil kræver nu `ML_LEGACY_PASSWORD` i miljøet.
+Mercanlink bruger PostgreSQL i den separate PROD-stack. Se [databaseguiden](ops/README.md) for Dokploy-indstillinger, adgang til DEV og PROD, TLS, migrering og gendannelse.
 
 Mercantec-Space er en platform for socialt og fagligt fællesskab for nuværende og tidligere elever på Mercantec. Projektet består af en .NET backend, Discord bot, PostgreSQL database og en Svelte 5 admin frontend.
 
@@ -34,7 +34,7 @@ Indeholder basis konfiguration for backend:
 
 **Vigtigste nøgler:**
 - `Discord:Token` – Token til Discord botten (skal holdes hemmelig!)
-- `ConnectionStrings:DefaultConnection` – Forbindelsesstreng til PostgreSQL (Neon.tech eller lokal)
+- `DEFAULT_CONNECTION` – Forbindelse til PostgreSQL. Brug et personligt DEV-login til lokal udvikling. I produktion sætter Compose forbindelsen til `ml-prod`.
 - `Logging` – Logniveauer for backend
 
 ### Mercantec Auth konfiguration
@@ -73,8 +73,8 @@ XP/level konfiguration kan sættes i `appsettings.json` under `XPConfig` eller s
    - `npm run dev`
 
 ## Database
-- PostgreSQL (Neon.tech cloud eller lokal)
-- Migrations håndteres med `dotnet ef migrations add <Navn>` og `dotnet ef database update`
+- PostgreSQL 17 i Docker. Backend, Discord og baggrundsjobs bruger samme database.
+- Opret migrationer med `dotnet ef migrations add <Navn>`. Brug [vedligeholdelsesjobbet](ops/README.md) ved ændringer af produktionsskemaet.
 
 ## Kontakt & bidrag
 - Kontakt: [Mercantec-Dev Discord](https://discord.gg/mercantec)
