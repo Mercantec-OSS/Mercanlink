@@ -14,6 +14,13 @@ export function teams(root,{me,params,route,refreshMe}){
  const selected=params.get('team')
  const show=id=>route('/admin',teamRoute(id))
  const dbName=id=>catalog.has(id)?friendly(catalog.get(id)):id
+ const projectsFor=t=>me.projects.filter(p=>p.teams.some(member=>member.id===t.id))
+ const rights=(t,direct)=>{
+  const map=new Map(direct)
+  for(const p of projectsFor(t))for(const a of p.access)
+   if(a.teamId===t.id&&(a.accessLevel==='edit'||!map.has(a.databaseId)))map.set(a.databaseId,a.accessLevel)
+  return map
+ }
  const back=()=>show()
  let dirty=false,saving=false,lookup,timer
  const cleanup=()=>{controller.abort();lookup?.abort();clearTimeout(timer)}
@@ -39,12 +46,12 @@ export function teams(root,{me,params,route,refreshMe}){
  }
 
  function overview(list){
-  const search=input('Søg efter team, medlem eller database','',{type:'search'})
+  const search=input('Søg i teams, medlemmer, projekter og databaser','',{type:'search'})
   const rows=h('div','panel team-list')
   const total=h('span','count',num(list.length))
   const create=()=>show('new')
   root.append(h('section','headline',h('div','',h('h1','','Teams',total),
-   h('p','muted','Giv flere personer samme adgang til udvalgte databaser.')),
+   h('p','muted','Saml medlemmer, og knyt teamet til et eller flere projekter.')),
    button('Nyt team','Plus',create,'primary')))
   if(!list.length){
    root.append(h('section','panel team-empty',icon('Users',30),h('h2','','Opret dit første team'),
@@ -57,16 +64,18 @@ export function teams(root,{me,params,route,refreshMe}){
   function draw(){
    const term=search.value.toLowerCase().trim()
    const matches=list.filter(t=>[t.name,...t.members.flatMap(u=>[person(u),u.email]),
-    ...t.databases.flatMap(x=>[dbName(x.databaseId),catalog.get(x.databaseId)?.database])]
+    ...projectsFor(t).map(p=>p.name),
+    ...[...rights(t,t.databases.map(d=>[d.databaseId,d.accessLevel])).keys()].flatMap(id=>[dbName(id),catalog.get(id)?.database])]
     .some(v=>v?.toLowerCase().includes(term)))
    total.textContent=num(matches.length)
    rows.replaceChildren(...matches.map(t=>{
     const b=button('',null,()=>show(t.id),'team-entry','Åbn '+t.name)
-    const preview=t.databases.slice(0,3).map(d=>h('span','badge'+(d.accessLevel==='edit'?' write':''),
-     icon(d.accessLevel==='edit'?'Pencil':'LockKeyhole',13),h('span',{title:levels[d.accessLevel]+' i '+dbName(d.databaseId)},dbName(d.databaseId))))
+    const assigned=rights(t,t.databases.map(d=>[d.databaseId,d.accessLevel]))
+    const preview=[...assigned].slice(0,3).map(([id,level])=>h('span','badge'+(level==='edit'?' write':''),
+     icon(level==='edit'?'Pencil':'LockKeyhole',13),h('span',{title:levels[level]+' i '+dbName(id)},dbName(id))))
     b.append(h('span','dbicon',icon('Users',20)),h('span','name',h('strong','',t.name),
-     h('small','muted',count(t.members.length,'medlem','medlemmer')+', '+count(t.databases.length,'database','databaser'))),
-     h('span','actions',preview,t.databases.length>3&&h('span','muted','+'+(t.databases.length-3))),icon('ChevronRight'))
+     h('small','muted',count(t.members.length,'medlem','medlemmer')+', '+count(projectsFor(t).length,'projekt','projekter')+', '+count(assigned.size,'database','databaser'))),
+     h('span','actions',preview,assigned.size>3&&h('span','muted','+'+(assigned.size-3))),icon('ChevronRight'))
     return b
    }))
    if(!matches.length)rows.append(empty('Ingen match','Prøv et andet søgeord.',button('Ryd søgning','X',()=>{
@@ -99,14 +108,24 @@ export function teams(root,{me,params,route,refreshMe}){
   const save=button(create?'Opret team':'Gem ændringer','Check',review,'primary')
   const conflict=h('div','team-conflict')
   const dbList=h('div','team-databases')
-  const subtitle='Et medlem med flere tildelinger får det højeste niveau fra sine teams og personlige invitationer.'
+  const attached=projectsFor(team)
+  const summaryFor=p=>p.access.filter(a=>a.teamId===team.id).map(a=>dbName(a.databaseId)+' · '+levels[a.accessLevel]).join(', ')||'Ingen databaseadgang'
+  const subtitle='Direkte tildelinger gælder ved siden af projekterne. Det højeste adgangsniveau gælder.'
+  const direct=h('details',{class:'team-direct',open:fromAccess||assigned.size>0?'':null},
+   h('summary','',icon('ChevronRight',16),'Direkte databaseadgang',dbCount),h('p','muted',subtitle),dbList)
   root.append(button(fromAccess?'Tilbage til adgang':'Alle teams','ArrowLeft',leave,'quiet team-back'),
    h('section','headline team-heading',h('h1','',create?'Nyt team':team.name),
     !create&&button('Slet team','Trash2',removeTeam,'quiet remove')),
    h('div','team-name',field('Teamnavn',name)),conflict,
    h('div','split team-edit',
     h('section','panel pad',h('h2','','Medlemmer',memberCount),searchBox(search),notice,results,filterBox,people),
-    h('section','panel pad',h('h2','','Databaser',dbCount),h('p','muted',subtitle),dbList)),
+    h('section','panel pad',h('h2','','Projekter',h('span','count',attached.length)),
+     !attached.length&&h('p','muted',create?'Gem teamet, og vælg derefter et projekt.':'Tilknyt teamet ved at redigere et projekt.'),
+     attached.map(p=>h('div','person',icon('Folder',18),h('div','name',
+      button(p.name,null,()=>route('/',{view:'projects',project:p.id}),'textlink'),
+      h('small','muted',summaryFor(p))))),
+     !create&&h('div','actions',button('Alle projekter','Folder',()=>route('/',{view:'projects'})),
+      button('Nyt projekt','Plus',()=>route('/',{view:'projects',project:'new',team:team.id}))),direct)),
    h('div','line team-save',status,h('div','actions',button('Annuller',null,leave,'quiet'),save)))
 
   let matches=[]
@@ -211,11 +230,13 @@ export function teams(root,{me,params,route,refreshMe}){
     databases:[...assigned].map(([databaseId,accessLevel])=>({databaseId,accessLevel}))}
    const names=users=>users.map(u=>u.email&&u.email!==person(u)?person(u)+' ('+u.email+')':person(u)).join(', ')
    const changes=added().length?[...new Set([...assigned.keys(),...changed()])]:changed()
-   const editors=[...assigned.keys()].filter(id=>assigned.get(id)==='edit')
-   const summary=[h('p','',h('strong','',data.name),' får '+count(members.size,'medlem','medlemmer')+' og adgang til '+count(assigned.size,'database','databaser')+'.')]
+   const effective=rights(team,assigned)
+   const editors=[...effective.keys()].filter(id=>effective.get(id)==='edit')
+   const summary=[h('p','',h('strong','',data.name),' får '+count(members.size,'medlem','medlemmer')+' og adgang til '+count(effective.size,'database','databaser')+'.')]
+   for(const p of attached)summary.push(h('p','',h('strong','',p.name),' · ',summaryFor(p)))
    if(added().length)summary.push(h('p','',h('strong','','Tilføjes '),names(added())))
    if(removed().length)summary.push(h('p','',h('strong','','Fjernes '),names(removed())))
-   if(changes.length)summary.push(h('div','stack',changes.map(id=>h('div','line',h('span','name',dbName(id)),h('strong','',levels[assigned.get(id)||'none'])))))
+   if(changes.length)summary.push(h('div','stack',h('strong','','Direkte adgang'),changes.map(id=>h('div','line',h('span','name',dbName(id)),h('strong','',levels[assigned.get(id)||'none'])))))
    if(editors.length)summary.push(h('p','warning','Alle medlemmer kan tilføje, rette, slette og importere rækker i '+editors.map(dbName).join(', ')+'.'+
     (editors.some(id=>catalog.get(id)?.canDdl)?' I DEV kan de også ændre databasestrukturen.':'')))
    if(added().some(u=>u.id===me.sub))summary.push(h('p','muted','Din egen tilmelding kræver fortsat Admin-rollen.'))
@@ -224,6 +245,7 @@ export function teams(root,{me,params,route,refreshMe}){
   function removeTeam(){
    dialog('Slet team?',[
     h('p','',h('strong','',team.name),' slettes. '+count(team.members.length,'medlem mister','medlemmer mister')+' adgang gennem teamet.'),
+    attached.length>0&&h('p','', 'Teamet fjernes også fra '+attached.map(p=>p.name).join(', ')+'.'),
     h('p','muted','Adgang gennem andre teams og personlige invitationer bevares.'),
     dirty&&h('p','warning','Ugemte ændringer går tabt.')
    ],()=>commit(true,{version:team.version}),'Slet team',true)

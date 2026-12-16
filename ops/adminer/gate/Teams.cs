@@ -7,7 +7,7 @@ record TeamDatabase(string DatabaseId, string AccessLevel);
 record Team(Guid Id, string Name, int Version, Guid[] MemberIds, TeamDatabase[] Databases);
 record TeamChange(Guid? Id, [property:JsonRequired] int Version, string Name, Guid[] MemberIds, TeamDatabase[] Databases);
 record TeamDeletion([property:JsonRequired] int Version);
-record TeamSource(string Name, string AccessLevel);
+record TeamSource(string Name, string AccessLevel, string? ProjectName = null);
 sealed class TeamProblem(string message, int status = 400) : Exception(message)
 {
     public int Status => status;
@@ -46,13 +46,18 @@ sealed partial class Grants
         using var db = Open();
         using var q = db.CreateCommand();
         q.CommandText = """
-            SELECT db_id,access_level,NULL FROM active
+            SELECT db_id,access_level,NULL,NULL FROM active
               WHERE user_id=$user AND ($admin OR actor<>user_id)
             UNION ALL
-            SELECT d.db_id,d.access_level,t.name FROM team_members m
+            SELECT d.db_id,d.access_level,t.name,NULL FROM team_members m
               JOIN teams t ON t.id=m.team_id JOIN team_databases d ON d.team_id=t.id
               WHERE m.user_id=$user AND ($admin OR m.added_by<>m.user_id)
-            ORDER BY 1,3
+            UNION ALL
+            SELECT a.db_id,a.access_level,t.name,p.name FROM team_members m
+              JOIN teams t ON t.id=m.team_id JOIN project_access a ON a.team_id=t.id
+              JOIN projects p ON p.id=a.project_id
+              WHERE m.user_id=$user AND ($admin OR m.added_by<>m.user_id)
+            ORDER BY 1,3,4
             """;
         q.Parameters.AddWithValue("$user", user.ToString());
         q.Parameters.AddWithValue("$admin", admin);
@@ -65,7 +70,7 @@ sealed partial class Grants
             if (level == "edit" || !result.ContainsKey(id)) result[id] = level;
             if (sources == null || reader.IsDBNull(2)) continue;
             if (!sources.TryGetValue(id, out var list)) sources[id] = list = [];
-            list.Add(new(reader.GetString(2), level));
+            list.Add(new(reader.GetString(2), level, reader.IsDBNull(3) ? null : reader.GetString(3)));
         }
         return result;
     }
@@ -182,6 +187,8 @@ sealed partial class Grants
         using var q = db.CreateCommand();
         q.Transaction = tx;
         q.CommandText = """
+            UPDATE projects SET version=version+1
+                WHERE id IN (SELECT project_id FROM project_teams WHERE team_id=$id);
             DELETE FROM teams WHERE id=$id;
             INSERT INTO team_events(team_id,version,actor,snapshot) VALUES($id,$version,$actor,NULL);
             """;

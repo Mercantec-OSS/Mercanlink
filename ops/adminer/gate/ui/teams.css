@@ -19,6 +19,9 @@
 .team-edit .person{flex-wrap:nowrap}
 .team-edit .person>button{flex:none}
 .team-edit .person>.badge{flex:none}
+.team-direct{border-top:1px solid var(--line);padding-top:10px}
+.team-direct summary{font-weight:550;cursor:pointer}
+.team-direct>.muted{margin:8px 0 12px}
 .team-hits:empty{display:none}
 .team-people,.team-hits,.team-databases{overflow:auto;max-height:min(480px,60dvh);overscroll-behavior:contain}
 .team-hits{max-height:min(250px,40dvh);background:var(--side);border-radius:var(--radius);padding-inline:12px}

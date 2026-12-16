@@ -4,7 +4,7 @@ Den eksisterende API bruger fortsat den oprindelige database indtil et kontrolle
 
 ## Mercantec Data Studio
 
-Åbn [Data Studio](https://db.mercantec.tech), log ind med Mercantec Auth og vælg en database. Skift database fra menuen i venstre side, eller vælg **Databaser** i toppen. **Log ud** afslutter kun den lokale portalsession.
+Åbn [Data Studio](https://db.mercantec.tech), log ind med Mercantec Auth og vælg et projekt. Åbn en database direkte fra projektet eller via **Databaser**. Skift database fra menuen i venstre side, eller vælg **Databaser** i toppen. **Log ud** afslutter kun den lokale portalsession.
 
 På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen, søger efter en aktiv bruger i Mercantec Auth og vælger **Giv adgang**. Vælg **Kun læsning** (standard) eller **Redigering** og bekræft. Hver invitation gælder én bruger og én database. Den sender ingen mail. Brug **Skift** for at ændre niveauet og **Fjern** for at tilbagekalde adgangen. Ændringer gælder fra næste forespørgsel. En igangværende SQL-kommando kan stadig afslutte.
 
@@ -21,19 +21,23 @@ På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen
 
 Rettighederne gælder også for administratorer. Vedligeholdelsesdatabasen og databaseskabeloner er udeladt. Lab henter aktive bookinger fra `ml_portal.inventory`. Tildelinger følger databasens OID på Lab-serveren. Gennemgå Lab-tildelinger ved gendannelse eller udskiftning af hele klyngen. Nye PostgreSQL-porte kræver en post i `Catalog` i `ops/adminer/gate/Portal.cs`, et godkendt mål i `Database.Open` i `ops/adminer/gate/Database.cs`, TLS, en afgrænset tjenesterolle og en adgangsregel i PostgreSQL.
 
-### Projektlinks
+### Projekter
 
-Vælg en database og åbn **Projektlinks**. En administrator i Mercantec Auth kan vælge **Tilføj link**, angive et valgfrit navn og knytte flere adresser til samme database. Vælg **Frontend** eller **API** for en fuld HTTP- eller HTTPS-adresse, gerne med sti. Vælg **GitHub** for et direkte link til et repo eller skriv `ejer/repo`. Undlad adgangskoder, API-nøgler og tokens.
+[Projekter](https://db.mercantec.tech/?view=projects) er startsiden for administratorer og brugere med projekter. I oversigten kan du søge efter projekt, team, database, domæne eller GitHub-repo. Åbn et projekt for at se de tilknyttede databaser, projektlinks og teamrettigheder. Fra databasevisningen og fra et team kan du gå tilbage til projektet.
 
-Alle med adgang til databasen, også via et team, kan åbne og kopiere dens links. Søg på domæne, navn eller repo i databaseoversigten. Administratorer kan også redigere og fjerne links under **Adgang**. Linkene dokumenterer hvilke projekter der bruger databasen. De ændrer ingen forbindelser eller rettigheder på de eksterne tjenester.
+En administrator i Mercantec Auth kan vælge **Nyt projekt** eller **Rediger projekt**. Vælg et navn og eventuelt en beskrivelse. Tilknyt teams og databaser. Et team eller en database kan indgå i flere projekter. Vælg **Ingen adgang**, **Kun læsning** eller **Redigering** for hvert team på hver database. Nye kombinationer starter med læsning. Gennemgå ændringerne og bekræft, før de træder i kraft.
 
-Portalen gemmer linkene pr. database i `state/access.db` sammen med adgangstildelingerne. Tag dem med i portalens backup og gennemgå Lab-links ved udskiftning af klyngen, da de følger databasens OID.
+Under **Projektlinks** kan du tilføje flere adresser til en frontend, et API eller et GitHub-repo. Indsæt en HTTP- eller HTTPS-adresse med valgfri sti, eller skriv `ejer/repo` for GitHub. Undlad adgangskoder, API-nøgler og tokens. Gem projektet for at offentliggøre ændringerne. Linkene ændrer ingen forbindelser eller rettigheder på eksterne tjenester.
+
+Medlemmer af projektets teams og personer med adgang til mindst én tilknyttet database kan se projektets beskrivelse og alle links. Det gælder også et team, der har **Ingen adgang** til samtlige databaser. Brugere ser kun egne teams og de databaser, de har adgang til. En fjernet projekttildeling påvirker hverken personlige invitationer, direkte teamadgang eller andre projekter. Ved sletning fjernes projektet, dets links og projektadgang. Selve databaserne, deres indhold og teams bevares.
+
+Ved opgraderingen migreres links i `state/access.db` i én transaktion. DEV og PROD samles under Mercanlink, når der findes gamle links til mindst én af dem. Det eksisterende Mercanlink-teams direkte DEV- og PROD-tildelinger flyttes til projektet uden at ændre niveauerne. Demo og hver Lab-booking med links får et separat projekt. De oprindelige links bevares i `legacy_project_links`. Gennemgå Lab-koblinger ved udskiftning af klyngen, da de følger databasens OID. Ved tilbagerulning skal portalens database og kode passe sammen.
 
 ### Teams
 
-En administrator kan oprette et [team i Data Studio](https://db.mercantec.tech/admin?view=teams), finde medlemmer i Mercantec Auth og vælge **Ingen adgang**, **Kun læsning** eller **Redigering** på hver database. Nye teams starter uden adgang. Fra **Adgang** kan du vælge et eksisterende team eller oprette et nyt. Her er læsning på den valgte database forudvalgt. Gennemgå medlemmer og databaser, og bekræft før rettighederne træder i kraft.
+En administrator kan oprette et [team i Data Studio](https://db.mercantec.tech/admin?view=teams) og vælge medlemmer fra Mercantec Auth. Gem teamet, og tilknyt det via **Projekter**. Brug **Direkte databaseadgang** til tildelinger, som skal gælde uafhængigt af et projekt. Nye teams starter uden adgang.
 
-Det højeste niveau fra personlige invitationer og alle brugerens teams gælder pr. database. Hvis et hold kun læser PROD, kan en bruger med en personlig redigeringstilladelse stadig skrive. Når tilladelsen fjernes, har brugeren stadig holdets læseadgang. For at fjerne al adgang skal du gennemgå både de personlige tildelinger og teammedlemskaberne. En administrator beholder sin grundadgang. Et medlemskab, som en administrator har givet sig selv, kræver fortsat Admin-rollen.
+Det højeste niveau fra personlige invitationer, projekter og direkte teamtildelinger gælder pr. database. Hvis et hold kun læser PROD, kan en bruger med en personlig redigeringstilladelse stadig skrive. Når tilladelsen fjernes, har brugeren stadig holdets læseadgang. For at fjerne al adgang skal du gennemgå både de personlige tildelinger og teammedlemskaberne. En administrator beholder sin grundadgang. Et medlemskab, som en administrator har givet sig selv, kræver fortsat Admin-rollen.
 
 Medlemskab kontrolleres på hver databaseforespørgsel. Når et team slettes eller et medlem fjernes, forsvinder kun teamets bidrag til adgangen. Brugere ser de teams, der giver dem adgang, i databaseoversigten. Kun administratorer kan se hele medlemslisten. Teamrettigheder gælder også for login fra **Tilslut lokalt**.
 
@@ -76,7 +80,7 @@ Kør `psql -X -U postgres -d postgres -v cluster=dev -f ops/adminer/personal.sql
 
 Under `ML_PORTAL_DIR/studio` placeres `{cluster}_issuer.password` og en separat `personal.key` fra `openssl rand -base64 32`. Begræns filerne til containerens bruger. Beskyt og sikkerhedskopiér nøglen separat fra adgangsdatabasen. Portalen kører i én replika og gemmer kun metadata og tilfældige værdier til nøgleafledning i SQLite. PostgreSQL modtager kun SCRAM-verifikatorer. Login til forskellige databaser og rettighedsniveauer er adskilt. I DEV starter redigering i rollen ml_owner, så nye tabeller får projektets standardrettigheder.
 
-Portalen fornyer PostgreSQL-adgangen hvert andet minut i perioder på højst fem minutter og kontrollerer team- og personrettigheder. Ved fjernelse, lavere adgang eller udløb spærres det gamle login, og aktive sessioner søges afsluttet. Hvis portalen er nede, udløber adgangen til nye forbindelser efter højst fem minutter. En eksisterende session kan fortsætte, indtil spærringen gennemføres. Tab af Admin-rollen registreres ved næste portalbesøg med den ændrede rolle. Ekstern deaktivering alene i Auth kan lade et allerede udstedt login gælde frem til udløbet. Ved akut spærring skal en DBA også kalde `studio.disable` i den relevante instans og fjerne tildelingen. Kontrollér altid tildelinger og aktive login efter gendannelse af en backup.
+Portalen fornyer PostgreSQL-adgangen hvert andet minut i perioder på højst fem minutter og kontrollerer rettigheder fra projekter, teams og invitationer. Ved fjernelse, lavere adgang eller udløb spærres det gamle login, og aktive sessioner søges afsluttet. Hvis portalen er nede, udløber adgangen til nye forbindelser efter højst fem minutter. En eksisterende session kan fortsætte, indtil spærringen gennemføres. Tab af Admin-rollen registreres ved næste portalbesøg med den ændrede rolle. Ekstern deaktivering alene i Auth kan lade et allerede udstedt login gælde frem til udløbet. Ved akut spærring skal en DBA også kalde `studio.disable` i den relevante instans og fjerne tildelingen. Kontrollér altid tildelinger og aktive login efter gendannelse af en backup.
 
 ### Manuelt oprettede udviklerlogin
 

@@ -2,7 +2,8 @@ import './style.css'
 import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,confirmAction,failed,invoke} from './common.js'
 import {workspace} from './workspace.js'
 import {connectionButton} from './connection.js'
-import {linksButton} from './links.js'
+import {projectButton} from './links.js'
+import {projects} from './projects.js'
 import {teams} from './teams.js'
 
 let me, cleanup, directoryRequest, catTimer
@@ -26,7 +27,8 @@ function filters(changes){
 const initial=name=>name?.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()||'–'
 function matchesDatabase(db,term){
  const needle=term.trim().toLowerCase()
- return !needle||[db.name,db.host,db.port,db.database,...(db.links||[]).flatMap(l=>[l.kind,l.name,l.url])]
+ return !needle||[db.name,db.host,db.port,db.database,...me.projects.filter(p=>p.databaseIds.includes(db.id))
+  .flatMap(p=>[p.name,...p.links.flatMap(l=>[l.kind,l.name,l.url])])]
   .join(' ').toLowerCase().includes(needle)
 }
 function chooseDb(next){
@@ -54,20 +56,23 @@ function render(){
  const teamView=admin&&p.get('view')==='teams'
  const db=me.databases.find(x=>x.id===p.get('db'))
  const sql=!admin&&p.get('view')==='sql'
- const home=()=>route('/')
+ const projectView=!admin&&(p.get('view')==='projects'||(!p.size&&(me.admin||me.projects.length)))
+ const home=()=>route('/',{view:'databases'})
  const openSql=d=>route('/',{db:d.id,view:'sql'})
  $('top').replaceChildren(h('div','topinner',
   h('a',{href:'/',class:'brand','aria-label':'Mercantec Data Studio'},icon('Database',23),h('span','', 'Data Studio'),h('small','', 'Mercantec')),
   h('nav',{'aria-label':'Hovedmenu'},
-   button('Databaser','Layers3',home,!admin&&!sql?'active':''),
+   button('Projekter','Folder',()=>route('/',{view:'projects'}),projectView?'active':''),
+   button('Databaser','Layers3',home,!admin&&!sql&&!projectView?'active':''),
    me.databases.length>0&&button('SQL-editor','SquareTerminal',()=>db?openSql(db):chooseDb(openSql),sql?'active':''),
    me.admin&&button('Adgang','KeyRound',()=>route('/admin',{db:db?.id}),admin&&!teamView?'active':''),
    me.admin&&button('Teams','Users',()=>route('/admin',{view:'teams'}),teamView?'active':'')),
   h('div','account',h('span','avatar',initial(me.name)),h('div','who',me.name,me.admin&&h('small','muted','Administrator')),
    button('','LogOut',logout,'quiet','Log ud'))))
- root.className=(db&&!admin)?'work':'page'
+ root.className=(db&&!admin&&!projectView)?'work':'page'
  root.replaceChildren()
- if(teamView)cleanup=teams(root,{me,params:p,route,refreshMe})
+ if(projectView)cleanup=projects(root,{me,params:p,route,refreshMe})
+ else if(teamView)cleanup=teams(root,{me,params:p,route,refreshMe})
  else if(admin)access(db||me.databases[0])
  else if(db)cleanup=workspace(root,{me,db,params:p,route,filters,chooseDb})
  else homePage()
@@ -81,10 +86,10 @@ function homePage(){
  const change=(x)=>{group=x;filters({group:x==='all'?'':x});update()}
  const count=h('span','count',me.databases.length)
  function update(){
-  groups.replaceChildren(...[['all','Alle'],['stars','Favoritter'],['projects','Projekter'],['lab','Lab']].map(([key,title])=>
+  groups.replaceChildren(...[['all','Alle'],['stars','Favoritter'],['projects','Med projekt'],['lab','Lab']].map(([key,title])=>
    button(title,key==='stars'?'Star':null,()=>change(key),group===key?'active':'')))
   const dbs=me.databases.filter(d=>matchesDatabase(d,term.value)&&
-   (group==='all'||(group==='stars'?stars.has(d.id):group==='lab'?d.id.startsWith('lab-'):!d.id.startsWith('lab-'))))
+   (group==='all'||(group==='stars'?stars.has(d.id):group==='lab'?d.id.startsWith('lab-'):me.projects.some(p=>p.databaseIds.includes(d.id)))))
   if(sort==='name')dbs.sort((a,b)=>friendly(a).localeCompare(friendly(b),'da'))
   if(sort==='port')dbs.sort((a,b)=>a.port-b.port)
   if(sort==='default')dbs.sort((a,b)=>Number(stars.has(b.id))-Number(stars.has(a.id)))
@@ -101,7 +106,7 @@ function homePage(){
    return h('tr',{onclick:e=>{if(!e.target.closest('button'))open()}},
     h('td','',h('div','identity',star,badge(d),h('div','name',button(name,null,open,'textlink'),h('small','muted',name===d.database?'Postgres Lab':d.database)))),
     h('td','host',d.host),h('td','',h('code','port',d.port)),h('td','',right(d),teamLine(me.teamAccess?.[d.id])),
-    h('td','',h('div','actions end',linksButton(d,me.admin,true,()=>{if(term.value)update()}),connectionButton(d,true),me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
+    h('td','',h('div','actions end',projectButton(d,me,route,true),connectionButton(d,true),me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
      button('','SquareTerminal',()=>route('/',{db:d.id,view:'sql'}),'quiet','SQL-editor til '+name),
      button('','ChevronRight',open,'quiet','Åbn '+name))))
   }),'catalogTable'))
@@ -117,7 +122,7 @@ function homePage(){
 const levels={read:'Kun læsning',edit:'Redigering'}
 function teamLine(sources){
  if(!sources?.length)return null
- return h('small','muted team-origin','Via '+sources.map(s=>s.name+' ('+levels[s.accessLevel].toLowerCase()+')').join(', '))
+ return h('small','muted team-origin','Via '+sources.map(s=>s.name+(s.projectName?' i '+s.projectName:'')+' ('+levels[s.accessLevel].toLowerCase()+')').join(', '))
 }
 function access(db){
  if(!db){root.append(empty('Ingen databaser','Kataloget er tomt. Prøv at hente databaserne igen.',button('Opdater','RotateCw',start)));return}
@@ -128,9 +133,9 @@ function access(db){
  const own=h('div','actions own-access')
  const teamPanel=h('section','panel pad team-assignments',loading())
  let grants=[],matches=[],busy=false,ready=false,assignedTeams=[],available=[]
- const inherited=id=>assignedTeams.filter(t=>t.members.some(u=>u.id===id)).map(t=>({name:t.name,accessLevel:t.level}))
+ const inherited=id=>assignedTeams.filter(t=>t.members.some(u=>u.id===id)).map(t=>({name:t.name,accessLevel:t.level,projectName:t.project?.name}))
  root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Adgangen gælder i Data Studio og for personlige login fra Tilslut lokalt.'))),
- h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,h('div','actions',linksButton(db,me.admin),button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id})))),
+ h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,h('div','actions',projectButton(db,me,route),button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id})))),
  teamPanel,
  h('div','split',h('section','panel pad',h('h2','', 'Giv personlig adgang'),h('div','search',icon('Search'),search),notice,results),
  h('section','panel pad',h('h2','', 'Personlige tildelinger'),people)))
@@ -138,17 +143,18 @@ function access(db){
  function drawTeams(){
   const open=(team,preselect)=>route('/admin',{view:'teams',team,db:preselect?db.id:null})
   const picker=select([['','Vælg et team'],...available.map(t=>[t.id,t.name])],'','Vælg et eksisterende team')
-  const add=button('Tilføj team','Users',()=>open(picker.value,true))
+  const add=button('Giv direkte adgang','Users',()=>open(picker.value,true))
   add.disabled=true
   picker.onchange=()=>{add.disabled=!picker.value}
   teamPanel.replaceChildren(
-   h('div','line',h('h2','','Teams med adgang',h('span','count',assignedTeams.length)),
+   h('div','line',h('h2','','Teamadgang',h('span','count',new Set(assignedTeams.map(t=>t.id)).size)),
     h('div','actions team-assign-controls',available.length>0&&[picker,add],button('Nyt team','Plus',()=>open('new',true)))),
-   h('p','muted',assignedTeams.length?'Det højeste niveau fra teams og personlige tildelinger gælder.':'Intet team har adgang til denne database endnu.'),
+   h('p','muted',assignedTeams.length?'Det højeste niveau fra projekter, teams og personlige tildelinger gælder.':'Intet team har adgang til denne database endnu.'),
    ...assignedTeams.map(t=>h('div','person',h('span','avatar',icon('Users',17)),
-    h('div','name',button(t.name,null,()=>open(t.id),'textlink'),h('small','muted',t.members.length+(t.members.length===1?' medlem':' medlemmer'))),
+    h('div','name',button(t.name,null,()=>open(t.id),'textlink'),h('small','muted',t.members.length+(t.members.length===1?' medlem':' medlemmer'),t.project?' · Projekt '+t.project.name:' · Direkte')),
     h('div','actions',right({canEdit:t.level==='edit',access:levels[t.level]}),
-     button('Rediger team','Pencil',()=>open(t.id),'quiet','Rediger teamet '+t.name))))
+     t.project?button('Rediger projekt','Pencil',()=>route('/',{view:'projects',project:t.project.id,edit:'1'}),'quiet','Rediger projektet '+t.project.name):
+      button('Rediger team','Pencil',()=>open(t.id),'quiet','Rediger teamet '+t.name))))
   )
  }
  function action(...args){
@@ -228,10 +234,13 @@ function access(db){
  }
  async function load(){
   try{
-   const [direct,list]=await Promise.all([api('/api/grants'),api('/api/teams')])
+   const [direct,list,projects]=await Promise.all([api('/api/grants'),api('/api/teams'),api('/api/projects')])
    grants=direct.filter(g=>g.databaseId===db.id)
    const all=list.map(t=>({...t,level:t.databases.find(d=>d.databaseId===db.id)?.accessLevel}))
-   assignedTeams=all.filter(t=>t.level)
+   assignedTeams=projects.flatMap(project=>project.access.filter(a=>a.databaseId===db.id).flatMap(a=>{
+    const team=list.find(t=>t.id===a.teamId)
+    return team?[{...team,level:a.accessLevel,project}]:[]
+   })).concat(all.filter(t=>t.level))
    available=all.filter(t=>!t.level)
    ready=true;drawTeams();draw()
   }catch(e){teamPanel.replaceChildren(failed(e,load));people.replaceChildren(failed(e,load))}

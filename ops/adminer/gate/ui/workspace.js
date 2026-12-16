@@ -3,7 +3,7 @@ import {renderSql} from './sql.js'
 import {showRows,structure,createObject} from './records.js'
 import {exportData} from './transfer.js'
 import {connectionButton} from './connection.js'
-import {linksButton} from './links.js'
+import {projectButton} from './links.js'
 
 const kinds={table:['Table2','Tabel'],view:['Eye','Visning'],materialized:['Eye','Materialiseret visning'],sequence:['Hash','Sekvens'],function:['Braces','Funktion'],procedure:['Braces','Procedure']}
 export function workspace(root,{me,db,params,route,filters,chooseDb}){
@@ -13,9 +13,9 @@ export function workspace(root,{me,db,params,route,filters,chooseDb}){
   h('div','search',icon('Search'),names),treeNode)
  const head=h('div','workhead'),body=h('div','workbody'),main=h('section','desk',head,body)
  const side=button('','PanelLeft',()=>root.classList.toggle('toggled'),'quiet','Vis eller skjul objekter')
- const title=h('div','crumbs',side,button('Databaser',null,()=>route('/'),'quiet'),icon('ChevronRight',15),h('strong','',friendly(db)),right(db))
+ const title=h('div','crumbs',side,button('Databaser',null,()=>route('/',{view:'databases'}),'quiet'),icon('ChevronRight',15),h('strong','',friendly(db)),right(db))
  root.append(left,main)
- const connection=h('div','actions',h('code','muted address',db.host+':'+db.port),linksButton(db,me.admin),connectionButton(db))
+ const connection=h('div','actions',h('code','muted address',db.host+':'+db.port),projectButton(db,me,route),connectionButton(db))
  head.append(h('div','line',title,connection));body.append(loading())
  let tree,selected,schema,table,current,cleanup
  const view=params.get('view')||'overview'

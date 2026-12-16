@@ -135,6 +135,19 @@ static class PersonalChecks
         await service.Mutate(() => grants.DeleteTeam(team!.Id,team.Version,admin),ct);
         Check(issuer.Disabled.Contains(User(elevated)) && issuer.Active.ContainsKey(User(first)));
 
+        // Removing the project must disable its editor login even if a direct reader invitation remains.
+        var projectTeam = grants.SaveTeam(new(null, 0, "Projektgruppe", [student], []),
+            admin, new HashSet<Guid> { student }, targets);
+        Project? project = null;
+        await service.Mutate(() => project = grants.SaveProject(new(null, "Projekt", 0, null,
+            [projectTeam.Id], ["prod"], [new(projectTeam.Id, "prod", "edit")], []), admin, targets), ct);
+        var projectLogin = await Request(student, prod);
+        Check(projectLogin.GetProperty("canEdit").GetBoolean() && issuer.Active.ContainsKey(User(projectLogin)));
+        Check(Password(projectLogin) != Password(elevated));
+        await service.Mutate(() => grants.DeleteProject(project!.Id, project.Version, admin), ct);
+        Check(!issuer.Active.ContainsKey(User(projectLogin)) && issuer.Active.ContainsKey(User(first)));
+        Check(User(await Request(student, prod)) == User(first));
+
         clock.Now = expires.AddMinutes(-1);
         await service.Refresh(ct);
         Check(issuer.Active[User(first)] == expires);

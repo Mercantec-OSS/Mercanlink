@@ -159,7 +159,7 @@ app.Run(async ctx =>
         await res.SendFileAsync("ui/index.html",ct);
         return;
     }
-    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import|lab-login|local-login|ca|links|save-link|remove-link)\z");
+    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import|lab-login|local-login|ca)\z");
     if (databaseRequest.Success)
     {
         var id = databaseRequest.Groups[1].Value;
@@ -173,30 +173,7 @@ app.Run(async ctx =>
         var db = target.Authorize(admin,level);
         if (db == null) { await Error(403, "Du har ikke adgang til databasen."); return; }
         app.Logger.LogInformation("Studio {Subject} {Database} {Operation} Edit={CanEdit}", actor.Sub, db.Id, action, db.CanEdit);
-        if (action is "links" or "save-link" or "remove-link")
-        {
-            if (action != "links" && !admin)
-            { await Error(403,"Kun administratorer kan ændre projektlinks."); return; }
-            if (!req.HasJsonContentType()) { await Error(400,"Forventede JSON."); return; }
-            if (req.ContentLength > 32768) { await Error(413,"Linket er for stort."); return; }
-            try
-            {
-                if (action == "save-link")
-                {
-                    var change = await req.ReadFromJsonAsync<LinkChange>(ct) ?? throw new System.Text.Json.JsonException();
-                    grants.SaveLink(db.Id,change,actor.Sub);
-                }
-                else if (action == "remove-link")
-                {
-                    var removal = await req.ReadFromJsonAsync<LinkRemoval>(ct) ?? throw new System.Text.Json.JsonException();
-                    grants.RemoveLink(db.Id,removal.Id,removal.Version,actor.Sub);
-                }
-                await res.WriteAsJsonAsync(grants.Links(db.Id),ct);
-            }
-            catch (LinkProblem e) { await Error(e.Status,e.Message); }
-            catch (System.Text.Json.JsonException) { await Error(400,"Ugyldigt projektlink."); }
-        }
-        else if (action == "local-login") await personal.Handle(ctx,db,actor.Sub,admin);
+        if (action == "local-login") await personal.Handle(ctx,db,actor.Sub,admin);
         else if (action is "lab-login" or "ca") await localConnection.Handle(ctx, db, ticket, action);
         else if (action is "export" or "import") await Transfer.Handle(ctx, db, action);
         else await Database.Handle(ctx, db, action);
@@ -204,17 +181,55 @@ app.Run(async ctx =>
     }
     if (path.StartsWith("/api/"))
     {
-        if (req.Headers["X-Portal"] != "1" || (path != "/api/me" && !admin))
+        var readProjects = path == "/api/projects" && req.Method == "GET";
+        if (req.Headers["X-Portal"] != "1" || (path != "/api/me" && !readProjects && !admin))
         { await Error(403,"Ingen adgang."); return; }
-        if (path == "/api/me")
+        if (path == "/api/me" || readProjects)
         {
             var all = await catalog.Get(ct);
             var sources = new Dictionary<string,List<TeamSource>>();
             var allowed = grants.Effective(actor.Sub,admin,sources);
-            await res.WriteAsJsonAsync(new { actor.Name, actor.Sub, admin,
-                databases = grants.WithLinks(all.Select(t => t.Authorize(admin,allowed.GetValueOrDefault(t.Id))).OfType<Target>()),
-                teamAccess = sources.Where(pair => all.Any(t => t.Id == pair.Key)).ToDictionary(),
+            var databases = all.Select(t => t.Authorize(admin,allowed.GetValueOrDefault(t.Id))).OfType<Target>().ToArray();
+            var projects = grants.Projects(actor.Sub,admin,databases);
+            if (readProjects)
+            {
+                await res.WriteAsJsonAsync(projects,ct);
+                return;
+            }
+            await res.WriteAsJsonAsync(new { actor.Name, actor.Sub, admin, databases, projects,
+                teamAccess = sources.Where(pair => databases.Any(t => t.Id == pair.Key)).ToDictionary(),
                 labUnavailable = admin && !all.Any(t => t.Cluster == "lab") },ct);
+            return;
+        }
+        var deleteProject = Regex.Match(path, @"\A/api/projects/([0-9a-fA-F-]{36})/delete\z");
+        if (path == "/api/projects" || deleteProject.Success)
+        {
+            if (!admin) { await Error(403,"Kun administratorer kan ændre projekter."); return; }
+            if (req.Method != "POST" || !req.HasJsonContentType())
+            { await Error(400,"Forventede POST med JSON."); return; }
+            if (req.ContentLength > 1024 * 1024) { await Error(413,"Projektet er for stort."); return; }
+            try
+            {
+                if (deleteProject.Success)
+                {
+                    if (!Guid.TryParseExact(deleteProject.Groups[1].Value,"D",out var id))
+                        throw new ProjectProblem("Ugyldigt projekt.");
+                    var deletion = await req.ReadFromJsonAsync<ProjectDeletion>(ct) ?? throw new System.Text.Json.JsonException();
+                    await personal.Mutate(() => grants.DeleteProject(id,deletion.Version,actor.Sub),ct);
+                    res.StatusCode = 204;
+                }
+                else
+                {
+                    var change = await req.ReadFromJsonAsync<ProjectChange>(ct) ?? throw new System.Text.Json.JsonException();
+                    var targets = await catalog.Get(ct);
+                    Project? saved = null;
+                    await personal.Mutate(() => saved = grants.SaveProject(change,actor.Sub,targets),ct);
+                    await res.WriteAsJsonAsync(new { saved!.Id, saved.Version },ct);
+                }
+            }
+            catch (ProjectProblem e) { await Error(e.Status,e.Message); }
+            catch (LinkProblem e) { await Error(e.Status,e.Message); }
+            catch (System.Text.Json.JsonException) { await Error(400,"Ugyldige projektoplysninger."); }
             return;
         }
         if (path == "/api/users" && req.Method == "GET")
@@ -302,3 +317,5 @@ app.Run(async ctx =>
     res.StatusCode = 404;
 });
 app.Run();
+
+record ProjectDeletion([property:System.Text.Json.Serialization.JsonRequired] int Version);
