@@ -6,14 +6,18 @@ Den eksisterende API bruger fortsat den oprindelige database indtil et kontrolle
 
 Åbn [Data Studio](https://db.mercantec.tech), log ind med Mercantec Auth og vælg en database. Skift database fra menuen i venstre side, eller vælg **Databaser** i toppen. **Log ud** afslutter kun den lokale portalsession.
 
-Brugere med rollen `Admin` i Mercantec Auth kan åbne alle databaser i oversigten. Andre starter uden adgang. På [Adgang](https://db.mercantec.tech/admin) vælger administratoren en database, søger efter en aktiv Auth-bruger på navn eller e-mail og vælger **Giv adgang**. **Fjern** tilbagekalder en særskilt tildeling fra næste forespørgsel. En igangværende SQL-kommando kan stadig afslutte. Administrators adgang følger rollen i Auth.
+På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen, søger efter en aktiv bruger i Mercantec Auth og vælger **Giv adgang**. Vælg **Kun læsning** (standard) eller **Redigering** og bekræft. Hver invitation gælder én bruger og én database. Den sender ingen mail. Brug **Skift** for at ændre niveauet og **Fjern** for at tilbagekalde adgangen. Ændringer gælder fra næste forespørgsel. En igangværende SQL-kommando kan stadig afslutte.
 
-| Database | Offentlig PostgreSQL-port på Hetzner | Adgang i Data Studio |
+- **Kun læsning** giver adgang til visning, læseforespørgsler og eksport. En separat PostgreSQL-rolle og en skrivebeskyttet transaktion beskytter data.
+- **Redigering** giver også mulighed for at indsætte, rette, slette og importere rækker samt køre SQL, der ændrer data. Kun DEV tillader ændringer af tabeller og skemaer i Data Studio.
+- **Admin** i Mercantec Auth har altid fuld adgang til DEV og mindst læseadgang til alle øvrige databaser. Under **Min adgang** kan en administrator selv slå redigering til og fra uden for DEV. En tildeling til sig selv kræver fortsat Admin-rollen. Andre brugere starter uden adgang. Personlige PostgreSQL-login og rettigheder i Postgres Lab styres separat.
+
+| Database | Offentlig PostgreSQL-port på Hetzner | Omfang ved redigering i Data Studio |
 |---|---:|---|
 | Mercanlink DEV | 20543 | Ejer af applikationsdatabasen |
-| Mercanlink PROD | 20544 | Læsning |
-| PostgreSQL Demo | 20432 | Læsning |
-| Postgres Lab | 20434 | Læsning pr. aktiv booking |
+| Mercanlink PROD | 20544 | Rækker |
+| PostgreSQL Demo | 20432 | Rækker |
+| Postgres Lab | 20434 | Rækker pr. aktiv booking |
 
 Rettighederne gælder også for administratorer. Vedligeholdelsesdatabasen og databaseskabeloner er udeladt. Lab henter aktive bookinger fra `ml_portal.inventory`. Tildelinger følger databasens OID på Lab-serveren. Gennemgå Lab-tildelinger ved gendannelse eller udskiftning af hele klyngen. Nye PostgreSQL-porte kræver en post i `Catalog` i `ops/adminer/gate/Portal.cs`, et godkendt mål i `Database.Open` i `ops/adminer/gate/Database.cs`, TLS, en afgrænset tjenesterolle og en adgangsregel i PostgreSQL.
 
@@ -25,7 +29,7 @@ Ejeren af en Lab-booking kan vælge **Hent mit Lab-login**. Lab kontrollerer eje
 
 Kør `node --test formats.test.js` i `ops/adminer/gate/ui` for at teste formater, specialtegn, adresser og certifikatvalg.
 
-- Vælg et skema eller en tabel i træet. **Data** viser rækker med søgning, filter, sortering og sidevalg. Klik på en værdi for at se hele indholdet. I DEV kan du indsætte eller kopiere rækker. Ændring og sletning kræver en primærnøgle og en uændret rækkeversion.
+- Vælg et skema eller en tabel i træet. **Data** viser rækker med søgning, filter, sortering og sidevalg. Klik på en værdi for at se hele indholdet. Med redigering kan du indsætte eller kopiere rækker. Ændring og sletning i tabelvisningen kræver en primærnøgle og en uændret rækkeversion.
 - **Struktur** viser kolonner, nøgler, indeks, triggere og definitioner. I DEV kan du oprette objekter og redigere tabelstrukturen. Læs altid bekræftelsen ved sletning.
 - I **SQL-editor** kører Ctrl+Enter eller Cmd+Enter markeringen eller hele fanen. **Plan** viser EXPLAIN. Åbn en SQL-fil i en ny fane med uploadknappen. Kladder og de seneste 20 forespørgsler gemmes pr. bruger og database i fanens session. Undgå hemmeligheder i forespørgsler. En webforespørgsel bruger en ny PostgreSQL-forbindelse og sin egen transaktion. Webklienten accepterer almindelig SQL og afgrænset DDL. Roller, serveradministration, installation af udvidelser og procedurekode er ikke en del af editoren.
 - SQL-input er begrænset til 2 MiB og 5.000 sætninger. SQL-resultater viser op til 1.000 rækker og højst 4 MiB rå data. En kommando har 18 sekunder og en samlet editorforespørgsel 30 sekunder. Brug mindre forespørgsler ved timeout.
@@ -39,6 +43,8 @@ Dokploy kører `docker-compose.adminer.yml` separat. Cloudflare fører db.mercan
 - Sæt `AUTH_ISSUER`, `AUTH_AUDIENCE`, `AUTH_CLIENT_ID` og `ML_ADMIN_HOST` i Dokploy. Registrér portalens HTTPS-origin og den eksakte callback `https://db.mercantec.tech/auth/callback` i Mercantec Auth. Brugeropslag foretages med den aktive administrators adgangstoken.
 - Angiv `ML_DATABASE_HOST`, `ML_DEV_NETWORK`, `ML_PROD_NETWORK`, `ML_CA_FILE` og `ML_LAB_IP`. `ML_ADMIN_DEV_IP` og `ML_ADMIN_PROD_IP` skal matche databaseprojektets værdier. Portalen bruger private netværksadresser og verificerer PostgreSQL-certifikater. BigMachine skal tillade portalværtens private IP for de specifikke roller.
 - Kør `ops/adminer/roles.sql` én gang som lokal DBA pr. instans. Sæt alle fire psql-variable `dev`, `prod`, `demo` og `lab` til false undtagen den valgte instans, som sættes til true. Vælg `appdb` for DEV og PROD, `pg_demo` for Demo og `postgres` for Lab. Opret først de almindelige applikationsroller for Mercanlink og bookingtabellerne for Lab. Brug `\password` til at sætte særskilte tilfældige koder.
+- Kør derefter `ops/adminer/levels.sql` én gang med samme variable og databaser. Brug særskilte login til `ml_web_dev_read`, `ml_web_prod_edit`, `ml_web_demo_edit` og `ml_web_lab_edit`. Montér de fire ekstra kodefiler under `studio/` med navnene `dev_read.password`, `prod_edit.password`, `demo_edit.password` og `lab_edit.password`. Klargør adgangsreglerne i `ops/postgres/start.sh` og i mainhost-status for Demo og Lab. Genstart Lab-portalen efter rolleoprettelsen, så både nuværende og kommende bookinger tildeler rettigheder. Kontrollér hver forbindelse før åbning.
+- Ved første opstart migreres adgangsloggen i en SQLite-transaktion. Eksisterende DEV-tildelinger beholder redigering. Øvrige tildelinger beholder læseadgang. Tag backup af `state/access.db` før opdatering. En ældre portal vil tolke alle DEV-tildelinger som fuld adgang. Spær derfor adgangen før en eventuel tilbagerulning og gennemgå tildelingerne. Test med `dotnet run --project ops/adminer/gate-tests --configuration Release`.
 - Under `ML_PORTAL_DIR` monteres `studio/{dev,prod,demo,lab}.password` for de tilsvarende `ml_web_*`-roller og `demo-ca.crt` til webtjenesten. Samme tjeneste skal have `catalog.password` til `ml_web_catalog` og skriveadgang til `state`. Begræns filadgang til de respektive containerbrugere og hold hemmeligheder uden for Git.
 - `state/access.db` er en separat SQLite-database med Auth-id for administrator og modtager, database-id, handling og tidspunkt. Tag en konsistent, beskyttet kopi med SQLite backup, og gennemgå tildelinger efter gendannelse. PostgreSQL-arkivet omfatter ikke denne fil.
 

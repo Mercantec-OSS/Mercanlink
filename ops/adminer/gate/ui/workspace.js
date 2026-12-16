@@ -34,7 +34,7 @@ export function workspace(root,{me,db,params,route,filters,chooseDb}){
   if(!tree)return
   const q=names.value.toLocaleLowerCase('da')
   treeNode.replaceChildren(h('div','line',h('strong','', 'Objekter'),h('div','actions compact',button('','RotateCw',refresh,'quiet','Hent objekter igen'),
-   tree.canWrite&&button('','Plus',()=>createObject({schema,ddl}),'quiet','Opret objekt'))))
+   tree.canDdl&&button('','Plus',()=>createObject({schema,ddl}),'quiet','Opret objekt'))))
   for(const s of tree.schemas){
    const objects=s.objects.filter(o=>o.name.toLocaleLowerCase('da').includes(q))
    if(q&&!objects.length)continue
@@ -49,6 +49,13 @@ export function workspace(root,{me,db,params,route,filters,chooseDb}){
  names.oninput=renderTree
  async function refresh(){
   tree=await request(db,'tree',{},signal)
+  // An administrator may have changed the invitation since /api/me was fetched.
+  if(db.canEdit!==tree.canWrite||db.canDdl!==tree.canDdl){
+   db.canEdit=tree.canWrite
+   db.canDdl=tree.canDdl
+   db.access=db.canDdl?'Fuld adgang':db.canEdit?'Redigering':'Kun læsning'
+   title.lastElementChild.replaceWith(right(db))
+  }
   selected=tree.schemas.find(s=>s.name===(params.get('schema')||'public'))||tree.schemas[0]
   schema=selected?.name||'public'
   table=params.get('table')||''
@@ -65,11 +72,11 @@ export function workspace(root,{me,db,params,route,filters,chooseDb}){
   const tools=h('div','line tools',h('div','',h('h1','',schema),h('p','muted','PostgreSQL '+tree.version.split(' ')[0]+'  /  '+db.database+'  /  '+bytes(tree.size))),
    h('div','actions',button('SQL-editor','SquareTerminal',()=>sql()),
     items.some(o=>o.kind==='table')&&button('Eksportér','Download',()=>exportData(db,schema,'')),
-    tree.canWrite&&button('Opret objekt','Plus',()=>createObject({schema,ddl}),'primary')))
+    tree.canDdl&&button('Opret objekt','Plus',()=>createObject({schema,ddl}),'primary')))
   body.append(tools)
   if(!items.length){
-   body.append(empty('Ingen objekter i '+schema,tree.canWrite?'Opret en tabel, eller indlæs en SQL-fil i editoren.':'Dette skema er tomt.',
-    tree.canWrite?button('Opret tabel','Plus',()=>createObject({schema,ddl}),'primary'):button('Åbn SQL-editor','SquareTerminal',()=>sql())))
+   body.append(empty('Ingen objekter i '+schema,tree.canDdl?'Opret en tabel, eller indlæs en SQL-fil i editoren.':'Dette skema er tomt.',
+    tree.canDdl?button('Opret tabel','Plus',()=>createObject({schema,ddl}),'primary'):button('Åbn SQL-editor','SquareTerminal',()=>sql())))
    return
   }
   body.append(grid(['Objekt','Type','Anslåede rækker','Størrelse','Kommentar',''],items.map(o=>[

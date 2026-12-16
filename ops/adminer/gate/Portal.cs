@@ -4,12 +4,39 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Npgsql;
 
-record Target(string Id, string Name, string Host, int Port, string Database, string Access,
-    [property:JsonIgnore] string Cluster);
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Gate.Tests")]
+
+record Target(string Id, string Name, string Host, int Port, string Database,
+    [property:JsonIgnore] string Cluster, bool CanEdit = false)
+{
+    public bool SupportsEdit => Cluster is "dev" or "prod" or "demo" or "lab";
+    public bool CanDdl => CanEdit && Cluster == "dev";
+    public string Access => CanDdl ? "Fuld adgang" : CanEdit ? "Redigering" : "Kun læsning";
+
+    [JsonIgnore]
+    public string Credential => (Cluster, CanEdit) switch
+    {
+        ("dev", false) => "dev_read",
+        ("prod" or "demo" or "lab", true) => Cluster + "_edit",
+        _ => Cluster
+    };
+
+    public Target? Authorize(bool admin, string? level)
+    {
+        if (!admin && level is not ("read" or "edit")) return null;
+        return this with { CanEdit = SupportsEdit && (level == "edit" || (admin && Cluster == "dev")) };
+    }
+}
 record DirectoryUser(Guid Id, string DisplayName, string? Email, [property:JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsDisabled);
 record Actor(Guid Sub, string Name, string[] Role);
 record Ticket(Guid Sub, string Token, bool Admin);
-record Change(string DatabaseId, Guid UserId, bool Grant);
+record Change(string DatabaseId, Guid UserId, [property:JsonRequired] bool Grant, string? AccessLevel = null)
+{
+    public bool ValidFor(Target? target, Guid actor) =>
+        target != null && target.Id == DatabaseId && UserId != Guid.Empty &&
+        (UserId != actor || target.Cluster != "dev" && (!Grant || AccessLevel == "edit")) &&
+        (Grant ? AccessLevel == "read" || (AccessLevel == "edit" && target.SupportsEdit) : AccessLevel is null);
+}
 
 sealed class DirectoryClient(string issuer) : IDisposable
 {
@@ -44,11 +71,10 @@ sealed class Catalog(string publicHost, ILogger logger)
 
     public async Task<List<Target>> Get(CancellationToken ct)
     {
-        const string read = "Kun læsning";
         List<Target> targets = [
-            new("dev","Mercanlink DEV",publicHost,20543,"appdb","Fuld adgang","dev"),
-            new("prod","Mercanlink PROD",publicHost,20544,"appdb",read,"prod"),
-            new("demo","PostgreSQL Demo","pg-demo.mercantec.tech",20432,"pg_demo",read,"demo")
+            new("dev","Mercanlink DEV",publicHost,20543,"appdb","dev"),
+            new("prod","Mercanlink PROD",publicHost,20544,"appdb","prod"),
+            new("demo","PostgreSQL Demo","pg-demo.mercantec.tech",20432,"pg_demo","demo")
         ];
         try
         {
@@ -60,7 +86,7 @@ sealed class Catalog(string publicHost, ILogger logger)
                 if (!Regex.IsMatch(name, @"\A[a-z][a-z0-9_]{1,62}\z")) continue;
                 var label = reader.IsDBNull(2) ? name : reader.GetString(2);
                 targets.Add(new($"lab-{reader.GetInt64(0)}", $"Postgres Lab · {label}",
-                    "pg-lab.mercantec.tech",20434,name,read,"lab"));
+                    "pg-lab.mercantec.tech",20434,name,"lab"));
             }
         }
         catch (NpgsqlException error)
@@ -80,18 +106,34 @@ sealed class Grants
     {
         connection = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
         using var db = Open();
+        using var migration = db.BeginTransaction();
         using var q = db.CreateCommand();
+        q.Transaction = migration;
         q.CommandText = """
             CREATE TABLE IF NOT EXISTS changes(
                 seq INTEGER PRIMARY KEY, actor TEXT NOT NULL, user_id TEXT NOT NULL,
                 db_id TEXT NOT NULL, granted INTEGER NOT NULL, at_utc TEXT DEFAULT CURRENT_TIMESTAMP
             );
             CREATE INDEX IF NOT EXISTS access_idx ON changes(user_id,db_id,seq);
-            CREATE VIEW IF NOT EXISTS active AS
-                SELECT user_id,db_id FROM changes WHERE granted = 1
-                AND seq IN (SELECT MAX(seq) FROM changes GROUP BY user_id,db_id);
             """;
         q.ExecuteNonQuery();
+        // Only the old DEV invitations carried write privileges. Never run this
+        // backfill on restart, or a new DEV reader would be promoted.
+        q.CommandText = "SELECT count(*) FROM pragma_table_info('changes') WHERE name='access_level'";
+        if ((long)q.ExecuteScalar()! == 0)
+        {
+            q.CommandText = """
+                ALTER TABLE changes ADD COLUMN access_level TEXT NOT NULL DEFAULT 'read'
+                    CHECK (access_level IN ('read','edit'));
+                UPDATE changes SET access_level='edit' WHERE db_id='dev' AND granted=1;
+                DROP VIEW IF EXISTS active;
+                CREATE VIEW active AS
+                    SELECT user_id,db_id,access_level,actor FROM changes WHERE granted=1
+                    AND seq IN (SELECT MAX(seq) FROM changes GROUP BY user_id,db_id);
+                """;
+            q.ExecuteNonQuery();
+        }
+        migration.Commit();
     }
     private SqliteConnection Open()
     {
@@ -103,25 +145,28 @@ sealed class Grants
     {
         using var db = Open();
         using var q = db.CreateCommand();
-        q.CommandText = "INSERT INTO changes(actor,user_id,db_id,granted) VALUES($a,$u,$d,$g)";
+        q.CommandText = "INSERT INTO changes(actor,user_id,db_id,granted,access_level) VALUES($a,$u,$d,$g,$l)";
         q.Parameters.AddWithValue("$a",actor.ToString());
         q.Parameters.AddWithValue("$u",change.UserId.ToString());
         q.Parameters.AddWithValue("$d",change.DatabaseId);
         q.Parameters.AddWithValue("$g",change.Grant);
+        q.Parameters.AddWithValue("$l",change.Grant ? change.AccessLevel ?? throw new ArgumentException() : "read");
         q.ExecuteNonQuery();
     }
-    public HashSet<(Guid User,string Id)> List(Guid? user = null)
+    public Dictionary<(Guid User,string Id),string> List(Guid? user = null, bool admin = false)
     {
         using var db = Open();
         using var q = db.CreateCommand();
-        q.CommandText = "SELECT user_id,db_id FROM active";
+        q.CommandText = "SELECT user_id,db_id,access_level FROM active";
         if (user.HasValue) {
             q.CommandText += " WHERE user_id=$u";
+            // A self-assigned admin override must not outlive the Auth role.
+            if (!admin) q.CommandText += " AND actor<>user_id";
             q.Parameters.AddWithValue("$u",user.Value.ToString());
         }
         using var rows = q.ExecuteReader();
-        var result = new HashSet<(Guid,string)>();
-        while (rows.Read()) result.Add((Guid.Parse(rows.GetString(0)),rows.GetString(1)));
+        var result = new Dictionary<(Guid,string),string>();
+        while (rows.Read()) result.Add((Guid.Parse(rows.GetString(0)),rows.GetString(1)),rows.GetString(2));
         return result;
     }
 }

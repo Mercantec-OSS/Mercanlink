@@ -150,7 +150,7 @@ export function renderSql(container, {db, schema, table, tree, me, refresh, seed
     drawTabs()
     if (previous !== doc || !output.childNodes.length) {
       info.textContent = ''
-      output.replaceChildren(h('div','sql-initial',icon('Table2',20),'Kør en forespørgsel for at se resultatet.'))
+      output.replaceChildren(h('div','sql-initial',icon('Table2',20),db.canEdit?'Kør en forespørgsel for at se resultatet.':'Du har kun læseadgang. Kør en SELECT-forespørgsel for at se data.'))
     }
     if (focus) editor().focus()
     persist()
@@ -235,7 +235,9 @@ export function renderSql(container, {db, schema, table, tree, me, refresh, seed
     if (mode!=='plan' && changes.test(sql)) {
       pendingConfirmation = true
       const {form} = dialog('Kør SQL i '+db.name+'?',[
-        h('p','','Forespørgslen kan ændre data eller databasestruktur. Kontrollér den før kørsel.'),
+        h('p','',!db.canEdit?'Du har kun læseadgang. Databasen afviser ændringer.':
+          db.canDdl?'Forespørgslen kan ændre data eller databasestruktur. Kontrollér den før kørsel.':
+          'Forespørgslen kan ændre data. Kontrollér den før kørsel. Databasens struktur er låst.'),
         h('pre','sql-preview',sql)
       ],()=>{
         form.closest('dialog').close()

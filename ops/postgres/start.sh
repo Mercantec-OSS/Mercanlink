@@ -12,11 +12,13 @@ local all postgres peer
 local all all scram-sha-256
 hostssl appdb ml_api,ml_migrate $APP_CIDR scram-sha-256
 EOF
+web_roles=ml_web_dev,ml_web_dev_read
+if [[ "$ML_STAGE" == prod ]]; then web_roles=ml_web_prod,ml_web_prod_edit; fi
 if [[ -n "${ADMINER_IP:-}" ]]; then
   [[ $ADMINER_IP =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 64
-  echo "hostssl appdb ml_web_$ML_STAGE $ADMINER_IP/32 scram-sha-256" >> /run/ml/hba
+  echo "hostssl appdb $web_roles $ADMINER_IP/32 scram-sha-256" >> /run/ml/hba
 fi
-echo "host all ml_web_$ML_STAGE all reject" >> /run/ml/hba
+echo "host all $web_roles all reject" >> /run/ml/hba
 echo "hostssl appdb +ml_developers $CONNECTOR_CIDR scram-sha-256" >> /run/ml/hba
 set -- postgres -c ssl=on -c ssl_cert_file=/run/ml/server.crt -c ssl_key_file=/run/ml/server.key \
   -c hba_file=/run/ml/hba -c password_encryption=scram-sha-256

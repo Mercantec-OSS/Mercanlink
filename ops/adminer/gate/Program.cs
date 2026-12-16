@@ -161,12 +161,15 @@ app.Run(async ctx =>
     {
         var id = databaseRequest.Groups[1].Value;
         var action = databaseRequest.Groups[2].Value;
-        if (req.Method != "POST" || req.Headers["X-Portal"] != "1" ||
-            (!admin && !grants.List(actor.Sub).Contains((actor.Sub,id))))
+        if (req.Method != "POST" || req.Headers["X-Portal"] != "1")
         { await Error(403, "Du har ikke adgang til databasen."); return; }
-        var db = (await catalog.Get(ct)).SingleOrDefault(t => t.Id == id);
-        if (db == null) { await Error(404, "Databasen er ikke tilgængelig."); return; }
-        app.Logger.LogInformation("Studio {Subject} {Database} {Operation}", actor.Sub, db.Id, action);
+        var target = (await catalog.Get(ct)).SingleOrDefault(t => t.Id == id);
+        var level = grants.List(actor.Sub,admin).GetValueOrDefault((actor.Sub,id));
+        if (!admin && level == null) { await Error(403, "Du har ikke adgang til databasen."); return; }
+        if (target == null) { await Error(404, "Databasen er ikke tilgængelig."); return; }
+        var db = target.Authorize(admin,level);
+        if (db == null) { await Error(403, "Du har ikke adgang til databasen."); return; }
+        app.Logger.LogInformation("Studio {Subject} {Database} {Operation} Edit={CanEdit}", actor.Sub, db.Id, action, db.CanEdit);
         if (action is "lab-login" or "ca") await localConnection.Handle(ctx, db, ticket, action);
         else if (action is "export" or "import") await Transfer.Handle(ctx, db, action);
         else await Database.Handle(ctx, db, action);
@@ -178,10 +181,10 @@ app.Run(async ctx =>
         { await Error(403,"Ingen adgang."); return; }
         if (path == "/api/me")
         {
-            var allowed = grants.List(actor.Sub);
             var all = await catalog.Get(ct);
+            var allowed = grants.List(actor.Sub,admin);
             await res.WriteAsJsonAsync(new { actor.Name, actor.Sub, admin,
-                databases = all.Where(t => admin || allowed.Contains((actor.Sub,t.Id))),
+                databases = all.Select(t => t.Authorize(admin,allowed.GetValueOrDefault((actor.Sub,t.Id)))).OfType<Target>(),
                 labUnavailable = admin && !all.Any(t => t.Cluster == "lab") },ct);
             return;
         }
@@ -202,8 +205,8 @@ app.Run(async ctx =>
             var users = (await directory.Users(ticket,ct)).ToDictionary(u => u.Id);
             await res.WriteAsJsonAsync(rows.Select(row =>
             {
-                var user = users.GetValueOrDefault(row.User);
-                return new {databaseId=row.Id,userId=row.User,displayName=user?.DisplayName ?? "Inaktiv bruger",user?.Email};
+                var user = users.GetValueOrDefault(row.Key.User);
+                return new {databaseId=row.Key.Id,userId=row.Key.User,accessLevel=row.Value,displayName=user?.DisplayName ?? "Inaktiv bruger",user?.Email};
             }),ct);
             return;
         }
@@ -212,10 +215,9 @@ app.Run(async ctx =>
             Change? change;
             try { change = await req.ReadFromJsonAsync<Change>(ct); }
             catch (System.Text.Json.JsonException) { change = null; }
-            if (change == null || change.UserId == Guid.Empty || actor.Sub == change.UserId ||
-                !(await catalog.Get(ct)).Any(t => t.Id == change.DatabaseId))
-            { await Error(400,"Ugyldig bruger eller database."); return; }
-            if (change.Grant && !(await directory.Users(ticket,ct)).Any(u => u.Id == change.UserId))
+            if (change == null || !change.ValidFor((await catalog.Get(ct)).SingleOrDefault(t => t.Id == change.DatabaseId),actor.Sub))
+            { await Error(400,"Ugyldig bruger, database eller adgangsniveau. Genindlæs siden, og prøv igen."); return; }
+            if (change.Grant && change.UserId != actor.Sub && !(await directory.Users(ticket,ct)).Any(u => u.Id == change.UserId))
             { await Error(400,"Brugeren er ikke aktiv i Mercantec Auth."); return; }
             grants.Update(change, actor.Sub);
             res.StatusCode = 204;

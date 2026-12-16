@@ -103,32 +103,78 @@ function access(db){
  const chooser=select(me.databases.map(d=>[d.id,friendly(d)+' ('+d.port+')']),db.id,'Database',id=>route('/admin',{db:id}))
  const people=h('div','stack',loading()),results=h('div','stack')
  const search=input('Søg efter navn eller e-mail','',{type:'search'})
- const notice=h('p','muted','Skriv mindst to tegn for at søge i Mercantec Auth.')
+ const notice=h('p',{class:'muted',role:'status'},'Skriv mindst to tegn for at søge i Mercantec Auth.')
+ const own=h('div','actions own-access')
+ const levels={read:'Kun læsning',edit:'Redigering'}
  let grants=[],matches=[],busy=false,ready=false
- root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Administratorer i Mercantec Auth har adgang til alle databaser.'))),
- h('div','line panel context',h('div','actions',badge(db),chooser,right(db)),button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id}))),
+ root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Tildelinger gælder kun i Data Studio. De ændrer ikke personlige PostgreSQL-login.'))),
+ h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id}))),
  h('div','split',h('section','panel pad',h('h2','', 'Giv adgang'),h('div','search',icon('Search'),search),notice,results),
  h('section','panel pad',h('h2','', 'Tildelte adgange'),people)))
- function row(user,grant){
-  const id=user.id||user.userId,name=user.displayName||user.email||id
-  const granted=grants.some(g=>g.userId===id)
-  const act=async()=>{
-   if(busy||!ready)return
-   busy=true;draw()
-   try{
-    await api('/api/grants',{databaseId:db.id,userId:id,grant})
-    if(grant)grants.push({...user,userId:id})
-    else grants=grants.filter(g=>g.userId!==id)
-    toast(grant?'Adgang tilføjet':'Adgang fjernet')
-   } finally {busy=false;draw()}
-  }
-  const b=button(grant?'Giv adgang':'Fjern',grant?'UserPlus':'X',()=>confirmAction(
-   grant?'Giv adgang?':'Fjern adgang?',name+' får '+(grant?db.access.toLowerCase()+' til ':'ikke længere særskilt adgang til ')+friendly(db)+'.',act,grant?'Giv adgang':'Fjern'),grant?'':'quiet')
+ root.append(h('p','muted grant-note','Administratorer i Mercantec Auth beholder mindst læseadgang til alle databaser og fuld adgang til DEV.'))
+ function action(...args){
+  const b=button(...args)
   b.disabled=busy||!ready
-  return h('div','person',h('span','avatar',initial(name)),h('div','name',name,h('small','muted',user.email)),grant&&granted?h('span','muted','Har adgang'):b)
+  return b
+ }
+ async function save(user,level){
+  if(busy||!ready)return false
+  const id=user.id||user.userId,self=id===me.sub
+  // Administrators inherit read access even without an explicit assignment.
+  const grant=!!level&&!(self&&level==='read')
+  busy=true
+  try{
+   await api('/api/grants',{databaseId:db.id,userId:id,grant,accessLevel:grant?level:undefined})
+   const assigned=grants.find(g=>g.userId===id)
+   if(!grant)grants=grants.filter(g=>g.userId!==id)
+   else if(assigned)assigned.accessLevel=level
+   else grants.push({...user,userId:id,accessLevel:level})
+   if(self){db.canEdit=level==='edit';db.access=levels[level]}
+   toast(level?'Adgang gemt · '+levels[level]:'Adgang fjernet')
+  }finally{busy=false}
+  draw()
+ }
+ function chooseLevel(user,current){
+  const self=user.userId===me.sub
+  const choices=h('fieldset','access-options',h('legend','sr','Adgangsniveau'))
+  for(const [key,title] of Object.entries(levels)){
+   const edit=key==='edit'
+   if(edit&&!db.supportsEdit)continue
+   const description=!edit?'Se og eksportér data, og kør læseforespørgsler i SQL.':
+    'Tilføj, ret, slet og importér rækker.'+(db.canDdl?' Databasens struktur kan også ændres.':' Databasens struktur er låst.')
+   choices.append(h('label','access-option',
+    h('input',{type:'radio',name:'level',value:key,checked:key===(current||'read'),required:true,'aria-label':title,'aria-describedby':'level-'+key}),
+    h('span','',h('strong','',title),h('span',{id:'level-'+key,class:'muted'},description)),icon(edit?'Pencil':'LockKeyhole')))
+  }
+  const {confirm}=dialog(self?'Min adgang':current?'Skift adgangsniveau':'Giv adgang',[
+   h('p','',h('strong','',recipient(user)),' · ',friendly(db)),choices
+  ],form=>save(user,form.elements.level.value),current?'Gem ændring':'Giv adgang')
+  if(current){
+   confirm.disabled=true
+   choices.onchange=e=>confirm.disabled=e.target.value===current
+   choices.querySelector(':checked')?.focus()
+  }
+ }
+ function recipient(user){
+  return user.displayName&&user.email&&user.displayName!==user.email?
+   user.displayName+' ('+user.email+')':user.displayName||user.email||user.userId||user.id
+ }
+ function row(user,searchResult){
+  const id=user.id||user.userId,name=user.displayName||user.email||id
+  const current=grants.find(g=>g.userId===id)?.accessLevel
+  const remove=()=>confirmAction('Fjern adgang?',recipient(user)+' mister sin særskilte adgang til '+friendly(db)+'.',()=>save(user,null),'Fjern')
+  return h('div','person',h('span','avatar',initial(name)),h('div','name',name,h('small','muted',user.email)),
+   h('div','actions',
+    current?right({canEdit:current==='edit',access:levels[current]}):action('Giv adgang','UserPlus',()=>chooseLevel(user),'','Giv adgang til '+name),
+    !searchResult&&db.supportsEdit&&action('Skift','Pencil',()=>chooseLevel(user,current),'quiet','Skift adgangsniveau for '+name),
+    !searchResult&&action('Fjern','X',remove,'quiet remove','Fjern adgang for '+name)))
  }
  function draw(){
-  people.replaceChildren(...(grants.length?grants.map(u=>row(u,false)):[empty('Ingen tildelinger','Søg efter en bruger for at dele denne database.')]))
+  own.replaceChildren(h('span','muted','Min adgang'),right(db))
+  if(db.supportsEdit&&!db.canDdl)own.append(action('Skift','Pencil',()=>chooseLevel({userId:me.sub,displayName:me.name},db.canEdit?'edit':'read'),'quiet','Skift min adgang'))
+  if(!ready)return
+  const others=grants.filter(g=>g.userId!==me.sub)
+  people.replaceChildren(...(others.length?others.map(u=>row(u,false)):[empty('Ingen tildelinger','Søg efter en bruger for at dele denne database.')]))
   results.replaceChildren(...matches.map(u=>row(u,true)))
  }
  async function load(){
@@ -148,7 +194,7 @@ function access(db){
    }catch(e){if(!ctrl.signal.aborted)notice.textContent=e.message}
   },260)
  }
- load()
+ draw();load()
 }
 async function start(){
  try{me=await api('/api/me');render()}

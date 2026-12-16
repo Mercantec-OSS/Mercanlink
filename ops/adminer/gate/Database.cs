@@ -11,7 +11,7 @@ using NpgsqlTypes;
 static class Database
 {
     const int MaxBody = 2 * 1024 * 1024, MaxBytes = 4 * 1024 * 1024, MaxRows = 1000;
-    sealed class Problem(string message, int status = 400) : Exception(message)
+    internal sealed class Problem(string message, int status = 400) : Exception(message)
     {
         public int Status => status;
     }
@@ -28,12 +28,12 @@ static class Database
         };
         var config = new NpgsqlConnectionStringBuilder
         {
-            Host = host, Port = port, Database = db.Database, Username = $"ml_web_{db.Cluster}",
-            Password = (await File.ReadAllTextAsync($"/run/ml/credentials/{db.Cluster}.password", ct)).Trim(),
+            Host = host, Port = port, Database = db.Database, Username = $"ml_web_{db.Credential}",
+            Password = (await File.ReadAllTextAsync($"/run/ml/credentials/{db.Credential}.password", ct)).Trim(),
             SslMode = SslMode.VerifyFull, RootCertificate = cert, Pooling = false,
             Timeout = 6, CommandTimeout = 20, ApplicationName = "Mercantec Data Studio",
             Options = "-c statement_timeout=18000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=20000" +
-                " -c standard_conforming_strings=on" + (db.Cluster == "dev" ? "" : " -c default_transaction_read_only=on")
+                " -c standard_conforming_strings=on" + (db.CanEdit ? "" : " -c default_transaction_read_only=on")
         };
         var connection = new NpgsqlConnection(config.ConnectionString);
         try
@@ -89,7 +89,7 @@ static class Database
             using var json = await JsonDocument.ParseAsync(buffer, cancellationToken:ct);
             var input = json.RootElement;
             if (input.ValueKind != JsonValueKind.Object) throw new Problem("Forventede et JSON-objekt.");
-            var write = db.Cluster == "dev";
+            var write = db.CanEdit;
             if (!write && action is "insert" or "update" or "delete")
                 throw new Problem("Denne database har kun læseadgang.",403);
             await using var conn = await Open(db,ct);
@@ -102,8 +102,8 @@ static class Database
             ready = true;
             object result = action switch
             {
-                "tree" => await Tree(conn,write,ct),
-                "sql" => await Sql(conn,Text(input,"sql"),write,ct),
+                "tree" => await Tree(conn,db,ct),
+                "sql" => await Sql(conn,Text(input,"sql"),db,ct),
                 "structure" or "rows" or "insert" or "update" or "delete" =>
                     await Relation(conn,input,action,write,ct),
                 _ => throw new Problem("Ukendt handling.",404)
@@ -141,7 +141,7 @@ static class Database
         return "\"" + name.Replace("\"","\"\"") + "\"";
     }
 
-    static async Task<object> Tree(NpgsqlConnection conn,bool write,CancellationToken ct)
+    static async Task<object> Tree(NpgsqlConnection conn,Target db,CancellationToken ct)
     {
         await using var query = new NpgsqlCommand("""
             WITH namespaces AS (
@@ -181,7 +181,7 @@ static class Database
         await using var row = await info.ExecuteReaderAsync(ct);
         await row.ReadAsync(ct);
         return new { database=conn.Database, version=row.GetString(1), user=row.GetString(0), size=row.GetInt64(2),
-            canWrite=write, schemas=schemas.Select(x=>new {name=x.Key,objects=x.Value}) };
+            canWrite=db.CanEdit, canDdl=db.CanDdl, schemas=schemas.Select(x=>new {name=x.Key,objects=x.Value}) };
     }
 
     record Column(string Name,string Type,bool Nullable,string? Default,bool Pk,bool Identity,bool Generated,string? Comment);
@@ -392,7 +392,7 @@ static class Database
         }
     }
 
-    static async Task<object> Sql(NpgsqlConnection conn,string sql,bool write,CancellationToken ct)
+    static async Task<object> Sql(NpgsqlConnection conn,string sql,Target db,CancellationToken ct)
     {
         var clock=Stopwatch.StartNew();
         var budget=new Budget();
@@ -402,7 +402,7 @@ static class Database
         // multi-command string. The transaction belongs to this request.
         int count=0;
         long affected=0;
-        foreach (var statement in Statements(sql,write))
+        foreach (var statement in Statements(sql,db.CanEdit,db.CanDdl))
         {
             if(++count>5000) throw new Problem("Højst 5000 sætninger pr. kørsel.",413);
             await using var cmd=new NpgsqlCommand(statement,conn){AllResultTypesAreUnknown=true};
@@ -444,7 +444,7 @@ static class Database
     // Lex a deliberately small PostgreSQL dialect. Quoted values and identifiers
     // are opaque; comments become spaces. No procedures, grants, role management,
     // COPY, extension installation or session/transaction control from the editor.
-    static IEnumerable<string> Statements(string sql,bool write)
+    internal static IEnumerable<string> Statements(string sql,bool write,bool canDdl)
     {
         if(sql.Contains('\0')) throw new Problem("SQL må ikke indeholde nulbyte.");
         var body=new StringBuilder();
@@ -464,7 +464,7 @@ static class Database
                 bool settings=Regex.IsMatch(stmt,@"\ASET\s+LOCAL\s+(standard_conforming_strings\s*=\s*on|search_path\s*=\s*pg_catalog)\z",
                     RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.NonBacktracking);
                 bool query=first is "SELECT" or "VALUES" or "WITH" or "TABLE" or "EXPLAIN";
-                bool dml=first is "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "TRUNCATE";
+                bool dml=first is "INSERT" or "UPDATE" or "DELETE" or "MERGE";
                 bool ddl=first is "CREATE" or "ALTER" or "DROP" &&
                     (second is "TABLE" or "INDEX" or "SEQUENCE" or "VIEW" or "SCHEMA" ||
                      second=="MATERIALIZED" && tokens.ElementAtOrDefault(2)=="VIEW" ||
@@ -476,7 +476,7 @@ static class Database
                     RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.NonBacktracking)) ddl=false;
                 if(!wrapper)
                 {
-                    if(!query && !(write && (settings || dml || ddl)))
+                    if(!query && !(write && (dml || canDdl && (settings || ddl || first=="TRUNCATE"))))
                         throw new Problem(write?"Denne SQL-kommando er ikke tilladt i webklienten.":"Denne database er skrivebeskyttet.",403);
                     yield return stmt;
                 }

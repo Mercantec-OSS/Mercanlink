@@ -19,10 +19,10 @@ static class Transfer
         try
         {
             if (ctx.Request.Method != "POST") { ctx.Response.StatusCode = 405; return; }
-            if (action == "import" && db.Cluster != "dev")
+            if (action == "import" && !db.CanEdit)
             {
                 ctx.Response.StatusCode = 403;
-                await ctx.Response.WriteAsJsonAsync(new { error = "Import er kun tilladt i DEV." }, ct);
+                await ctx.Response.WriteAsJsonAsync(new { error = "Import kræver redigering på denne database." }, ct);
                 return;
             }
             if (action == "export" && ctx.Request.HasJsonContentType())

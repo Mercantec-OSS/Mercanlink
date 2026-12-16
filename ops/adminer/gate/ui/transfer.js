@@ -60,7 +60,7 @@ async function sample(file, delimiter) {
 }
 
 export function importData(db, schema, table, onSuccess) {
-  if (db.id !== 'dev') return toast('Du kan kun importere data i DEV.',true)
+  if (!db.canEdit) return toast('Du skal have adgang til at redigere for at importere data.',true)
   if (!table) return toast('Vælg først den tabel, der skal modtage rækkerne.',true)
   const file = h('input',{type:'file',accept:'.csv,text/csv',required:true})
   const delimiter = select([[',','Komma (,)'],[';','Semikolon (;)'],['\t','Tabulator'],['|','Lodret streg (|)']],',','Skilletegn')

@@ -134,6 +134,7 @@ export function createObject({schema,ddl}){
  },'Opret')
 }
 export function structure(container,{schema,table,meta,kind,ddl,sql,tree}){
+ const alterTable=tree.canDdl&&meta.canWrite
  const qualified=relation(schema,table),alter='ALTER TABLE '+qualified+' '
  function editColumn(c){
   const item=columnForm(c,!!c)
@@ -160,18 +161,18 @@ export function structure(container,{schema,table,meta,kind,ddl,sql,tree}){
    return ddl('CREATE '+(type.value==='unique'?'UNIQUE ':'')+'INDEX ON '+qualified+cols)
   },'Opret')
  }
- const actions=meta.canWrite?h('div','actions',button('Indeks eller nøgle','KeyRound',key),button('Kolonne','Plus',()=>editColumn(),'primary')):null
+ const actions=alterTable?h('div','actions',button('Indeks eller nøgle','KeyRound',key),button('Kolonne','Plus',()=>editColumn(),'primary')):null
  container.append(h('div','line tools',h('h2','', 'Kolonner'),actions),grid(['Navn','Datatype','NULL','Standard','Kommentar',''],meta.columns.map(c=>[
  h('div','actions',c.pk&&icon('KeyRound',15),c.name),h('code','',c.type),c.nullable?'Ja':'Nej',c.identity?'Identitet':c.default||'–',c.comment||'–',
- meta.canWrite&&h('div','actions',button('','Pencil',()=>editColumn(c),'quiet','Rediger '+c.name),
+ alterTable&&h('div','actions',button('','Pencil',()=>editColumn(c),'quiet','Rediger '+c.name),
  button('','Trash2',()=>confirmAction('Slet kolonnen '+c.name+'?','Alle værdier i kolonnen slettes fra '+table+'.',()=>ddl(alter+'DROP COLUMN '+quote(c.name))),'quiet remove','Slet '+c.name))])))
  if(meta.definition)container.append(h('pre','',meta.definition))
  for(const [name,items] of [['Indekser',meta.indexes],['Begrænsninger',meta.constraints],['Triggere',meta.triggers]]){
   if(!items.length)continue
   container.append(h('h2','sectionTitle',name),grid(['Navn','Definition',''],items.map(x=>[x.name,h('code','definition',x.definition),
-    meta.canWrite&&button('','Trash2',()=>confirmAction('Fjern '+x.name+'?',x.definition,()=>ddl(x.kind==='index'?'DROP INDEX '+quote(schema)+'.'+quote(x.name):x.kind==='trigger'?'DROP TRIGGER '+quote(x.name)+' ON '+qualified:alter+'DROP CONSTRAINT '+quote(x.name))),'quiet remove','Fjern '+x.name)])))
+    alterTable&&button('','Trash2',()=>confirmAction('Fjern '+x.name+'?',x.definition,()=>ddl(x.kind==='index'?'DROP INDEX '+quote(schema)+'.'+quote(x.name):x.kind==='trigger'?'DROP TRIGGER '+quote(x.name)+' ON '+qualified:alter+'DROP CONSTRAINT '+quote(x.name))),'quiet remove','Fjern '+x.name)])))
  }
- if(tree.canWrite&&['view','materialized','sequence','table'].includes(kind)){
+ if(tree.canDdl&&['view','materialized','sequence','table'].includes(kind)){
   const obj=({view:'VIEW',materialized:'MATERIALIZED VIEW',sequence:'SEQUENCE',table:'TABLE'})[kind]+' '+qualified
   container.append(h('div','actions sectionTitle',
    button('Omdøb','Pencil',()=>{const name=input('Nyt navn',table);dialog('Omdøb '+table,name,()=>ddl('ALTER '+obj+' RENAME TO '+identifier(name.value),true))}),

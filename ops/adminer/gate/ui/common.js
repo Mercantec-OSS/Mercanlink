@@ -41,7 +41,7 @@ export const relation=(schema,table)=>quote(schema)+'.'+quote(table)
 export const num=n=>n==null?'–':Number(n).toLocaleString('da-DK')
 export const bytes=n=>n==null?'–':n>1048576?(n/1048576).toLocaleString('da-DK',{maximumFractionDigits:1})+' MB':n>1024?Math.round(n/1024)+' kB':n+' B'
 export const friendly=db=>db.name.replace(/^Postgres Lab · /,'')
-export const right=db=>h('span','badge '+(db.id==='dev'?'write':''),icon(db.id==='dev'?'Pencil':'LockKeyhole',13),db.access)
+export const right=({canEdit,access})=>h('span','badge '+(canEdit?'write':''),icon(canEdit?'Pencil':'LockKeyhole',13),access)
 export const badge=db=>h('span','dbicon '+(db.id.startsWith('lab-')?'lab':db.id),icon('Database',20))
 export const loading=()=>h('div',{class:'skeleton',role:'status','aria-label':'Henter data'},[1,2,3,4].map(()=>h('div')))
 export const empty=(title,body,...actions)=>h('section','empty',icon('Layers3',28),h('h3','',title),h('p','muted',body),...actions)

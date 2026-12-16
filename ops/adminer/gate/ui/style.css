@@ -115,11 +115,24 @@ tbody tr:hover{background:var(--hover)}
 .skeleton div{height:44px;background:var(--hover);width:100%;border-radius:var(--radius)}
 .context,.pad{padding:24px}
 .context{margin-bottom:20px}
+.db-choice{flex:1 1 270px;min-width:0;flex-wrap:nowrap}
+.db-choice select{width:min(360px,100%)}
+.own-access{gap:12px}
 .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .pad>*+*{margin-top:16px}
-.person{padding-block:12px;gap:12px;border-top:1px solid var(--line)}
-.person button,.person>.muted{margin-left:auto}
-.person small{font:12px/1.5 var(--sans)}
+.person{padding-block:12px;gap:12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.person .name{flex:1 1 150px}
+.person>.actions{gap:4px;margin-left:auto}
+.person small{font:12px/1.5 var(--sans);margin-top:0}
+.grant-note{margin-top:20px}
+.access-options{display:grid;min-width:0;gap:12px;padding:0;border:0;margin:0}
+.access-option{display:flex;align-items:center;gap:12px;border:1px solid var(--edge);border-radius:var(--radius);padding:16px;cursor:pointer}
+.access-option input{min-height:16px;width:16px;flex:none;margin:0;accent-color:var(--accent)}
+.access-option .muted{display:block;font-size:13px;margin-top:4px}
+.access-option svg{margin-left:auto;color:var(--muted)}
+.access-option:hover{background:var(--hover)}
+.access-option:has(:checked){background:var(--selected);border-color:var(--accent)}
+.access-option:has(:checked) svg{color:var(--accent)}
 .warning,.formerror,.error{color:var(--red);overflow-wrap:anywhere}
 .warning{color:var(--apricot);margin-block:12px}
 .formerror:empty{display:none}
@@ -218,8 +231,9 @@ details[open] summary>svg:first-child{transform:rotate(90deg)}
  .colform>.actions{gap:8px}
  .colform>.actions input:not([type=checkbox]){flex-basis:100%}
  .context,.pad{padding:16px}
- .person{flex-wrap:wrap}
- .person .name{flex:1 1 140px}
+ .person>.actions{gap:8px}
+ .person>.actions button,.own-access button{padding-inline:6px;gap:4px}
+ .access-option{padding:12px}
  .line{gap:12px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
