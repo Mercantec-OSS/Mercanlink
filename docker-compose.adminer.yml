@@ -1,0 +1,37 @@
+services:
+  gate:
+    build: ./ops/adminer/gate
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9304:8080"
+    environment:
+      AUTH_ISSUER: ${AUTH_ISSUER:?required}
+      AUTH_AUDIENCE: ${AUTH_AUDIENCE:?required}
+      AUTH_CLIENT_ID: ${AUTH_CLIENT_ID:?required}
+      PUBLIC_ORIGIN: https://${ML_ADMIN_HOST:?required}
+    networks:
+      dev:
+        ipv4_address: ${ML_ADMIN_DEV_IP:?required}
+      prod:
+        ipv4_address: ${ML_ADMIN_PROD_IP:?required}
+  adminer:
+    build: ./ops/adminer
+    restart: unless-stopped
+    network_mode: service:gate
+    depends_on:
+      gate:
+        condition: service_started
+        restart: true
+    environment:
+      PUBLIC_HOST: ${ML_ADMIN_HOST:?required}
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /etc/ml/ca.crt
+    volumes:
+      - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
+networks:
+  dev:
+    external: true
+    name: ${ML_DEV_NETWORK:?required}
+  prod:
+    external: true
+    name: ${ML_PROD_NETWORK:?required}

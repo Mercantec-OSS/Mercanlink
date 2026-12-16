@@ -13,6 +13,10 @@ local all all scram-sha-256
 hostssl appdb +ml_developers $CONNECTOR_CIDR scram-sha-256
 hostssl appdb ml_api,ml_migrate $APP_CIDR scram-sha-256
 EOF
+if [[ -n "${ADMINER_IP:-}" ]]; then
+  [[ $ADMINER_IP =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 64
+  echo "hostssl appdb +ml_developers $ADMINER_IP/32 scram-sha-256" >> /run/ml/hba
+fi
 set -- postgres -c ssl=on -c ssl_cert_file=/run/ml/server.crt -c ssl_key_file=/run/ml/server.key \
   -c hba_file=/run/ml/hba -c password_encryption=scram-sha-256
 if [[ "$ML_STAGE" == prod && "${ARCHIVE_ENABLED:-false}" == true ]]; then

@@ -12,6 +12,7 @@ services:
     <<: *db
     environment:
       ML_STAGE: dev
+      ADMINER_IP: ${ML_ADMIN_DEV_IP:-}
       POSTGRES_DB: appdb
       POSTGRES_PASSWORD: ${ML_DEV_ADMIN:?required}
       APP_CIDR: ${ML_DEV_NET:?required}
@@ -26,6 +27,7 @@ services:
     <<: *db
     environment:
       ML_STAGE: prod
+      ADMINER_IP: ${ML_ADMIN_PROD_IP:-}
       POSTGRES_DB: appdb
       POSTGRES_PASSWORD: ${ML_PROD_ADMIN:?required}
       APP_CIDR: ${ML_PROD_NET:?required}
