@@ -2,6 +2,7 @@ import './style.css'
 import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,confirmAction,failed,invoke} from './common.js'
 import {workspace} from './workspace.js'
 import {connectionButton} from './connection.js'
+import {linksButton} from './links.js'
 import {teams} from './teams.js'
 
 let me, cleanup, directoryRequest, catTimer
@@ -23,11 +24,16 @@ function filters(changes){
  history.replaceState({index},'',u)
 }
 const initial=name=>name?.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()||'–'
+function matchesDatabase(db,term){
+ const needle=term.trim().toLowerCase()
+ return !needle||[db.name,db.host,db.port,db.database,...(db.links||[]).flatMap(l=>[l.kind,l.name,l.url])]
+  .join(' ').toLowerCase().includes(needle)
+}
 function chooseDb(next){
- const term=input('Søg i databaser')
+ const term=input('Søg i databaser og projektlinks')
  const result=h('div','stack')
  function update(){
-  const list=me.databases.filter(d=>[d.name,d.database,d.port].join(' ').toLowerCase().includes(term.value.toLowerCase()))
+  const list=me.databases.filter(d=>matchesDatabase(d,term.value))
   result.replaceChildren(...list.map(d=>button(friendly(d),'Database',()=>{$('dialog').close();next(d)},'pick')))
   if(!list.length)result.append('Ingen databaser fundet.')
  }
@@ -67,7 +73,7 @@ function render(){
  else homePage()
 }
 function homePage(){
- const p=query(),term=input('Søg i databaser',p.get('q')||'',{type:'search'})
+ const p=query(),term=input('Søg i databaser og projektlinks',p.get('q')||'',{type:'search'})
  const store='studio-stars:'+me.sub
  const stars=new Set(JSON.parse(sessionStorage.getItem(store)||'[]'))
  let sort=p.get('sort')||'default',group=p.get('group')||'all'
@@ -77,7 +83,7 @@ function homePage(){
  function update(){
   groups.replaceChildren(...[['all','Alle'],['stars','Favoritter'],['projects','Projekter'],['lab','Lab']].map(([key,title])=>
    button(title,key==='stars'?'Star':null,()=>change(key),group===key?'active':'')))
-  const dbs=me.databases.filter(d=>[d.name,d.host,d.port,d.database].join(' ').toLowerCase().includes(term.value.toLowerCase().trim())&&
+  const dbs=me.databases.filter(d=>matchesDatabase(d,term.value)&&
    (group==='all'||(group==='stars'?stars.has(d.id):group==='lab'?d.id.startsWith('lab-'):!d.id.startsWith('lab-'))))
   if(sort==='name')dbs.sort((a,b)=>friendly(a).localeCompare(friendly(b),'da'))
   if(sort==='port')dbs.sort((a,b)=>a.port-b.port)
@@ -95,7 +101,7 @@ function homePage(){
    return h('tr',{onclick:e=>{if(!e.target.closest('button'))open()}},
     h('td','',h('div','identity',star,badge(d),h('div','name',button(name,null,open,'textlink'),h('small','muted',name===d.database?'Postgres Lab':d.database)))),
     h('td','host',d.host),h('td','',h('code','port',d.port)),h('td','',right(d),teamLine(me.teamAccess?.[d.id])),
-    h('td','',h('div','actions end',connectionButton(d,true),me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
+    h('td','',h('div','actions end',linksButton(d,me.admin,true,()=>{if(term.value)update()}),connectionButton(d,true),me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
      button('','SquareTerminal',()=>route('/',{db:d.id,view:'sql'}),'quiet','SQL-editor til '+name),
      button('','ChevronRight',open,'quiet','Åbn '+name))))
   }),'catalogTable'))
@@ -124,7 +130,7 @@ function access(db){
  let grants=[],matches=[],busy=false,ready=false,assignedTeams=[],available=[]
  const inherited=id=>assignedTeams.filter(t=>t.members.some(u=>u.id===id)).map(t=>({name:t.name,accessLevel:t.level}))
  root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Tildelinger gælder kun i Data Studio. De ændrer ikke personlige PostgreSQL-login.'))),
- h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id}))),
+ h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,h('div','actions',linksButton(db,me.admin),button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id})))),
  teamPanel,
  h('div','split',h('section','panel pad',h('h2','', 'Giv personlig adgang'),h('div','search',icon('Search'),search),notice,results),
  h('section','panel pad',h('h2','', 'Personlige tildelinger'),people)))

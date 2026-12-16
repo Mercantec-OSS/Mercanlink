@@ -12,6 +12,7 @@ record Target(string Id, string Name, string Host, int Port, string Database,
     public bool SupportsEdit => Cluster is "dev" or "prod" or "demo" or "lab";
     public bool CanDdl => CanEdit && Cluster == "dev";
     public string Access => CanDdl ? "Fuld adgang" : CanEdit ? "Redigering" : "Kun læsning";
+    public IReadOnlyList<ProjectLink> Links { get; init; } = [];
 
     [JsonIgnore]
     public string Credential => (Cluster, CanEdit) switch
@@ -134,6 +135,8 @@ sealed partial class Grants
             q.ExecuteNonQuery();
         }
         q.CommandText = TeamSchema;
+        q.ExecuteNonQuery();
+        q.CommandText = LinkSchema;
         q.ExecuteNonQuery();
         migration.Commit();
     }

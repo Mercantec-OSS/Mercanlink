@@ -21,6 +21,14 @@ På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen
 
 Rettighederne gælder også for administratorer. Vedligeholdelsesdatabasen og databaseskabeloner er udeladt. Lab henter aktive bookinger fra `ml_portal.inventory`. Tildelinger følger databasens OID på Lab-serveren. Gennemgå Lab-tildelinger ved gendannelse eller udskiftning af hele klyngen. Nye PostgreSQL-porte kræver en post i `Catalog` i `ops/adminer/gate/Portal.cs`, et godkendt mål i `Database.Open` i `ops/adminer/gate/Database.cs`, TLS, en afgrænset tjenesterolle og en adgangsregel i PostgreSQL.
 
+### Projektlinks
+
+Vælg en database og åbn **Projektlinks**. En administrator i Mercantec Auth kan vælge **Tilføj link**, angive et valgfrit navn og knytte flere adresser til samme database. Vælg **Frontend** eller **API** for en fuld HTTP- eller HTTPS-adresse, gerne med sti. Vælg **GitHub** for et direkte link til et repo eller skriv `ejer/repo`. Undlad adgangskoder, API-nøgler og tokens.
+
+Alle med adgang til databasen, også via et team, kan åbne og kopiere dens links. Søg på domæne, navn eller repo i databaseoversigten. Administratorer kan også redigere og fjerne links under **Adgang**. Linkene dokumenterer hvilke projekter der bruger databasen. De ændrer ingen forbindelser eller rettigheder på de eksterne tjenester.
+
+Portalen gemmer linkene pr. database i `state/access.db` sammen med adgangstildelingerne. Tag dem med i portalens backup og gennemgå Lab-links ved udskiftning af klyngen, da de følger databasens OID.
+
 ### Teams
 
 En administrator kan oprette et [team i Data Studio](https://db.mercantec.tech/admin?view=teams), finde medlemmer i Mercantec Auth og vælge **Ingen adgang**, **Kun læsning** eller **Redigering** på hver database. Nye teams starter uden adgang. Fra **Adgang** kan du vælge et eksisterende team eller oprette et nyt. Her er læsning på den valgte database forudvalgt. Gennemgå medlemmer og databaser, og bekræft før rettighederne træder i kraft.
