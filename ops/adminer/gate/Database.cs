@@ -157,7 +157,7 @@ static class Database
                 CASE WHEN relkind='S' THEN has_sequence_privilege(oid,'USAGE,SELECT') ELSE has_table_privilege(oid,'SELECT') END
               UNION ALL
               SELECT pronamespace, proname, CASE WHEN prokind='p' THEN 'procedure' ELSE 'function' END,
-                NULL,NULL,left(obj_description(oid,'pg_proc'),1024), left(pg_get_function_identity_arguments(oid),1024)
+                NULL,NULL,left(obj_description(oid,'pg_proc'),1024), left(pg_catalog.oidvectortypes(proargtypes),1024)
               FROM pg_proc WHERE prokind IN ('f','p') AND has_function_privilege(oid,'EXECUTE')
             )
             SELECT s.nspname,o.name,o.kind,o.rows,o.size,o.comment,o.args

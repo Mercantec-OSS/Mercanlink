@@ -3,7 +3,7 @@
 @font-face{font-family:"Wix Madefor Text";src:url("@fontsource-variable/wix-madefor-text/files/wix-madefor-text-latin-wght-normal.woff2");font-weight:400 800;font-display:swap}
 @font-face{font-family:"JetBrains Mono";src:url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2");font-weight:100 800;font-display:swap}
 :root{
- --bg:#101218;--panel:#181b23;--side:#151820;--line:#2c303c;--edge:#3a4050;--hover:#242937;--selected:#2b3148;
+ --bg:#101218;--panel:#181b23;--side:#151820;--line:#2c303c;--edge:#3a4050;--input-edge:#687591;--hover:#242937;--selected:#2b3148;
  --ink:#f2f4fb;--body:#d4d8e6;--muted:#a0a9bf;--subdued:#8791aa;--accent:#acbaff;--blue:#8ebeff;
  --apricot:#ffc28b;--green:#80d9bf;--red:#ff9da7;--pink:#dfacff;--deep:#181f37;--white:#fff;
  --green-bg:#18352f;--blue-bg:#1e3049;--orange-bg:#392c23;--danger-bg:#452630;--shade:#070913bc;--shadow:#03050a66;
@@ -27,7 +27,7 @@ button:active:not(:disabled){background:var(--selected)}
 button:disabled,select:disabled,input:disabled,textarea:disabled{color:var(--subdued);background:var(--side);border-color:var(--line);cursor:not-allowed}
 button:has(>svg:only-child){padding:8px;min-width:35px}
 svg{flex:none}
-input,textarea,select{background:var(--bg);padding:8px 12px}
+input,textarea,select{border-color:var(--input-edge);background:var(--bg);padding:8px 12px}
 input[type=checkbox]{accent-color:var(--accent);min-height:0;min-width:16px;height:16px;margin:0}
 textarea{width:100%;resize:vertical;font:13px/1.55 var(--mono)}
 input::placeholder,textarea::placeholder{color:var(--subdued)}
@@ -38,7 +38,7 @@ button.primary:hover:not(:disabled){background:var(--ink);border-color:var(--ink
 button.danger,button.remove:hover:not(:disabled){background:var(--danger-bg);border-color:var(--danger-bg);color:var(--red)}
 .quiet,.textlink,nav button,.tabs button,.treeitem,.cell{color:var(--muted);background:none;border-color:transparent}
 button.quiet:hover:not(:disabled),.tabs button:hover:not(:disabled),nav button:hover:not(:disabled),.treeitem:hover:not(:disabled){border-color:transparent}
-.textlink{justify-content:flex-start;padding:0;min-height:26px;color:var(--ink);font-weight:650;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.textlink{justify-content:flex-start;padding:0;min-height:32px;color:var(--ink);font-weight:650;white-space:normal;text-align:left;overflow-wrap:anywhere}
 button.textlink:hover:not(:disabled){color:var(--accent);background:none;border-color:transparent;text-decoration:underline}
 .muted{color:var(--muted)}
 small{font-size:12px;display:block}
@@ -78,7 +78,7 @@ nav .active{color:var(--accent);background:var(--selected)}
 .tabs{gap:4px;max-width:100%}
 .tabs button{font-size:14px}
 .tabs .active,.treeitem.active{color:var(--accent);background:var(--selected)}
-.search{background:var(--side);border:1px solid var(--edge);border-radius:var(--radius);padding:0 12px;flex:1;min-width:0;color:var(--muted)}
+.search{background:var(--side);border:1px solid var(--input-edge);border-radius:var(--radius);padding:0 12px;flex:1;min-width:0;color:var(--muted)}
 .search input{background:none;border:0;padding:8px 0;width:100%;color:var(--ink);outline:none}
 .page .tools .search{width:282px}
 .panel,.scroll{background:var(--panel);border:1px solid var(--line);border-radius:12px;min-width:0}
@@ -87,19 +87,19 @@ nav .active{color:var(--accent);background:var(--selected)}
 .scroll{overflow:auto;max-width:100%}
 table{width:100%;text-align:left;border-spacing:0;border-collapse:separate;white-space:nowrap}
 th,td{border-bottom:1px solid var(--line);padding:12px 16px;font-weight:450}
-th{position:sticky;top:0;background:var(--side);font-size:13px;color:var(--muted);font-weight:550;z-index:1}
+thead{position:sticky;top:0;z-index:1}th{background:var(--side);font-size:13px;color:var(--muted);font-weight:550;z-index:1}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:var(--hover)}
 .catalogTable th{padding:16px 20px}
 .catalogTable th:first-child{padding-left:60px}
-.catalogTable td{padding:16px 20px}
+.catalogTable td{padding:8px 20px}
 .catalogTable td:first-child{width:39%;padding-left:12px}
 .catalogTable tbody tr{cursor:pointer}
 .identity{gap:16px}
 .identity .name{max-width:315px}
 .identity .textlink{font-size:15px}
 .name{min-width:0;overflow-wrap:anywhere;white-space:normal}
-.name small{font-size:12px}
+.name small{font-size:12px;margin-top:-4px}
 .dbicon{height:39px;width:39px;border-radius:10px;color:var(--accent);background:var(--selected)}
 .dbicon.dev{background:var(--green-bg);color:var(--green)}
 .dbicon.prod{background:var(--orange-bg);color:var(--apricot)}

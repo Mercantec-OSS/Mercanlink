@@ -55,7 +55,7 @@ function render(){
  else homePage()
 }
 function homePage(){
- const p=query(),term=input('Søg efter navn, database eller port',p.get('q')||'',{type:'search'})
+ const p=query(),term=input('Søg i databaser',p.get('q')||'',{type:'search'})
  const store='studio-stars:'+me.sub
  const stars=new Set(JSON.parse(sessionStorage.getItem(store)||'[]'))
  let sort=p.get('sort')||'default',group=p.get('group')||'all'
