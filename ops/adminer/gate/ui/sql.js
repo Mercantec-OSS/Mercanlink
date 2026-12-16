@@ -1,5 +1,6 @@
 import {createEditor} from './editor.js'
-import {button, cell, dialog, download, grid, h, icon, invoke, num, relation, request, toast} from './common.js'
+import {button, dialog, download, grid, h, icon, invoke, num, relation, request, toast} from './common.js'
+import {cell, openValues} from './values.js'
 import './sql.css'
 
 // Keep drafts and history in this tab only. Never persist query results.
@@ -215,7 +216,9 @@ export function renderSql(container, {db, schema, table, tree, me, refresh, seed
       return
     }
     const heads = result.columns.map((name,i)=>h('span','sql-heading',name,h('small','muted',result.types[i])))
-    output.append(grid(heads,result.rows.map(row=>row.map((value,i)=>cell(value,result.columns[i]))),'sql-result'))
+    output.append(grid(heads,result.rows.map((row,r)=>row.map((value,i)=>cell(value,result.columns[i],false,()=>
+      openValues({db,source:'SQL-resultat',row:r+1,fields:[{name:result.columns[i],type:result.types[i],value}],
+        reason:'SQL-resultater kan kun læses. Åbn tabellen for at redigere.'})))),'sql-result'))
     if (!result.rows.length) output.append(h('p','sql-message','Ingen rækker matchede forespørgslen.'))
   }
 

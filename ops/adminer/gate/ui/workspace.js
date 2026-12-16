@@ -1,4 +1,4 @@
-import {h,button,input,icon,grid,empty,request,toast,loading,failed,quote,relation,invoke,num,bytes,friendly,right,badge,inspect,confirmAction} from './common.js'
+import {h,button,input,icon,grid,empty,request,toast,loading,failed,quote,relation,invoke,num,bytes,friendly,right,badge,confirmAction} from './common.js'
 import {renderSql} from './sql.js'
 import {showRows,structure,createObject} from './records.js'
 import {exportData} from './transfer.js'

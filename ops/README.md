@@ -13,6 +13,8 @@ Ved skemaændringer aktiveres `ml_migrate` særskilt. Sæt `ML_MIGRATION_PASSWOR
 
 ## Mercantec Data Studio
 
+Klik på en tabelcelle for at se eller rette værdien. Blyanten åbner hele rækken. **Nulstil** gendanner feltets tidligere værdi, og **Sæt til NULL** fjerner værdien helt. Gem med **Ctrl+Enter** eller **⌘+Enter**. Kun ændrede felter sendes. Hvis en anden allerede har gemt rækken, kan du kopiere din kladde, før du vælger **Hent seneste**. SQL-resultater kan læses og kopieres.
+
 Vælg solen ved din profil for at skifte til lyst tema. Månen skifter tilbage til mørkt tema. Valget gemmes i browseren i et år og gælder også SQL-editoren. Markeringer, kladder og resultater bevares ved temaskift.
 
 Åbn [Data Studio](https://db.mercantec.tech), log ind med Mercantec Auth og vælg et projekt. Åbn en database direkte fra projektet eller via **Databaser**. Skift database fra menuen i venstre side, eller vælg **Databaser** i toppen. **Log ud** afslutter kun den lokale portalsession.

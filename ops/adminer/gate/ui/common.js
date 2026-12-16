@@ -80,14 +80,19 @@ export function download(blob,name){
  const link=h('a',{href:URL.createObjectURL(blob),download:name});link.click()
  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-export function dialog(title,content,submit,save='Gem',danger=false){
+export function canLeaveDialog(){
+ const d=$('dialog')
+ return !d.open||d.dispatchEvent(new Event('cancel',{cancelable:true}))
+}
+export function dialog(title,content,submit,save='Gem',danger=false,canDismiss=()=>true){
  const d=$('dialog'),err=h('div',{role:'alert',class:'formerror'})
  const confirm=h('button',{type:'submit',class:danger?'danger':'primary'},save)
- const cancel=button(submit?'Annuller':'Luk','',()=>d.close())
- const form=h('form','',h('div','line',h('h2',{id:'dialogTitle'},title),button('','X',()=>d.close(),'quiet','Luk')),
+ const close=()=>{if(!busy&&canDismiss())d.close()}
+ const cancel=button(submit?'Annuller':'Luk','',close)
+ const form=h('form','',h('div','line',h('h2',{id:'dialogTitle'},title),button('','X',close,'quiet','Luk')),
  h('div','dialogbody',content,err),h('footer','actions',cancel,submit&&confirm))
  let busy=false
- d.oncancel=e=>{if(busy)e.preventDefault()}
+ d.oncancel=e=>{if(busy||!canDismiss())e.preventDefault()}
  form.onsubmit=async e=>{
   e.preventDefault()
   if(!submit||busy)return
@@ -96,16 +101,11 @@ export function dialog(title,content,submit,save='Gem',danger=false){
   controls.forEach(c=>c.disabled=true)
   try{const result=await submit(form);if(result!==false&&form.isConnected)d.close()}
   catch(e){err.textContent=e.message}
-  finally{busy=false;controls.forEach(c=>c.disabled=false)}
+  finally{busy=false;controls.forEach(c=>{if(!c.hidden)c.disabled=false})}
  }
  d.replaceChildren(form)
  if(!d.open)d.showModal()
  form.querySelector('input:not([type=checkbox]),textarea,select')?.focus()
- return {form,confirm}
+ return {form,confirm,err}
 }
 export const confirmAction=(title,text,fn,save='Slet')=>dialog(title,h('p','',text),fn,save,true)
-export function inspect(value,title){
- const txt=h('textarea',{readOnly:true,rows:10,'aria-label':title,value:value??'NULL'})
- dialog(title,[txt,button('Kopiér','Copy',async()=>{await navigator.clipboard.writeText(txt.value);$('dialog').close();toast('Kopieret')})])
-}
-export const cell=(value,name)=>value==null?h('span','null','NULL'):h('button',{class:'cell',type:'button',onclick:()=>inspect(value,name),title:'Vis hele værdien i '+name},value===''?'""':value.slice(0,350))

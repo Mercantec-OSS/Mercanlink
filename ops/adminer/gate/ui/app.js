@@ -1,5 +1,5 @@
 import './style.css'
-import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,confirmAction,failed,invoke} from './common.js'
+import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,canLeaveDialog,confirmAction,failed,invoke} from './common.js'
 import {workspace} from './workspace.js'
 import {connectionButton} from './connection.js'
 import {projectButton} from './links.js'
@@ -287,7 +287,7 @@ async function start(){
 addEventListener('popstate',event=>{
  const next=event.state?.index??0
  if(restoring){restoring=false;return}
- if(next!==index&&!canLeave()){
+ if(next!==index&&(!canLeaveDialog()||!canLeave())){
   restoring=true
   history.go(index-next)
   return

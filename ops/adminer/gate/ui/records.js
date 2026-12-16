@@ -1,4 +1,5 @@
-import {h,button,input,field,dialog,confirmAction,select,icon,grid,empty,request,cell,toast,loading,failed,quote,relation,invoke,num} from './common.js'
+import {h,button,input,field,dialog,confirmAction,select,icon,grid,empty,request,toast,loading,failed,quote,relation,invoke,num} from './common.js'
+import {cell, openValues} from './values.js'
 import {exportData,importData} from './transfer.js'
 
 export function showRows(container,{db,schema,table,params,filters,meta,sql,signal,kind}){
@@ -22,18 +23,18 @@ export function showRows(container,{db,schema,table,params,filters,meta,sql,sign
   button('SQL','SquareTerminal',()=>sql('SELECT *\nFROM '+relation(schema,table)+'\nLIMIT 100;')),
   kind==='table'&&button('Eksportér','Download',()=>exportData(db,schema,table)),
   meta.canWrite&&button('Importér','Upload',()=>importData(db,schema,table,()=>reload(0))),
-  meta.canWrite&&button('Ny række','Plus',()=>edit(), 'primary'))
+  meta.canWrite&&button('Ny række','Plus',()=>insert(), 'primary'))
  container.append(h('div','line tools',filter,actions),results,footer)
  let data,revision=0
  function reference(i){
-  return {key:Object.fromEntries(data.primaryKey.map(k=>[k,data.rows[i][names.indexOf(k)]])),version:data.versions[i]}
+  return {key:Object.fromEntries(data.primaryKey.map(k=>[k,data.rows[i][data.columns.indexOf(k)]])),version:data.versions[i]}
  }
- function edit(i,clone=false){
-  const updating=i!=null&&!clone
+ function insert(i){
+  const clone=i!=null
   const values=[]
   const fields=meta.columns.filter(c=>!c.generated&&!c.identity).map(c=>{
-   const original=i==null||(clone&&c.pk)?undefined:data.rows[i][names.indexOf(c.name)]
-   const modes=[['skip',updating?'Uændret':'Standard'],['value','Værdi']]
+   const original=!clone||c.pk?undefined:data.rows[i][data.columns.indexOf(c.name)]
+   const modes=[['skip','Standard'],['value','Værdi']]
    if(c.nullable)modes.push(['null','NULL'])
    const val=h('textarea',{rows:1,placeholder:c.default||c.type,'aria-label':c.name,value:original??''})
    const mode=select(modes,clone&&original!==undefined?(original===null?'null':'value'):'skip','Værdi for '+c.name,
@@ -42,13 +43,11 @@ export function showRows(container,{db,schema,table,params,filters,meta,sql,sign
    values.push({c,mode,val})
    return h('div','valuefield',h('label','',c.name,h('small','muted',c.type)),val,mode)
   })
-  const ref=updating?reference(i):{}
-  dialog((updating?'Rediger række i ':clone?'Kopiér række til ':'Ny række i ')+table,fields.length?fields:h('p','muted','Rækken oprettes med standardværdier.'),async()=>{
+  dialog((clone?'Kopiér række til ':'Ny række i ')+table,fields.length?fields:h('p','muted','Rækken oprettes med standardværdier.'),async()=>{
    const edits=Object.fromEntries(values.filter(x=>x.mode.value!=='skip').map(({c,mode,val})=>[c.name,mode.value==='null'?null:val.value]))
-   if(updating&&!Object.keys(edits).length)throw Error('Ingen ændringer.')
-   await request(db,updating?'update':'insert',{schema,table,values:edits,...ref})
-   toast(updating?'Rækken er gemt':'Rækken er oprettet');reload()
-  },updating?'Gem ændringer':'Opret række')
+   await request(db,'insert',{schema,table,values:edits})
+   toast('Rækken er oprettet');reload()
+  },'Opret række')
  }
  function remove(i){
   const ref=reference(i)
@@ -57,8 +56,10 @@ export function showRows(container,{db,schema,table,params,filters,meta,sql,sign
    reload(data.rows.length===1?Math.max(0,options.offset-options.limit):options.offset)
   })
  }
- async function reload(offset=options.offset){
+ async function reload(offset=options.offset,keepPosition=false){
   const stamp=++revision
+  const previous=keepPosition&&results.querySelector('.scroll')
+  const x=previous?.scrollLeft,y=previous?.scrollTop,outer=container.scrollTop
   Object.assign(options,{offset,column:column.value,operator:operator.value,filter:search.disabled?'':search.value})
   filters({limit:options.limit,offset,sort:options.sort,dir:options.desc?'desc':'',col:options.column,op:options.operator,q:options.filter})
   results.replaceChildren(loading());footer.replaceChildren()
@@ -66,15 +67,32 @@ export function showRows(container,{db,schema,table,params,filters,meta,sql,sign
    const next=await request(db,'rows',{schema,table,...options},signal)
    if(stamp!==revision||signal.aborted)return
    data=next
-   const editable=data.canWrite&&data.primaryKey.length>0
-   const heads=data.columns.map((name,i)=>button(name,options.sort===name?(options.desc?'ArrowDown':'ArrowUp'):meta.columns[i]?.pk?'KeyRound':null,()=>{
+   const columns=data.columns.map(name=>meta.columns.find(c=>c.name===name))
+   const writable=c=>c&&!c.generated&&!c.identity
+   const editable=meta.canWrite&&data.canWrite&&data.primaryKey.length>0&&data.primaryKey.every(k=>data.columns.includes(k))
+   const canUpdate=i=>editable&&!!data.versions?.[i]
+   function show(i,index){
+    const whole=index==null,c=columns[index]
+    const fields=whole?columns.flatMap((col,j)=>writable(col)?[{...col,value:data.rows[i][j]}]:[]):
+     [{...c,name:data.columns[index],value:data.rows[i][index]}]
+    const reason=!meta.canWrite||!data.canWrite?'Du har kun læseadgang til dette objekt.':
+     !data.primaryKey.length?'Redigering kræver en primærnøgle.':
+     !canUpdate(i)||(!whole&&!c)?'Hent tabellen igen for at få de nyeste oplysninger.':
+     c?.generated?'Databasen beregner værdien automatisk.':c?.identity?'Databasen tildeler denne identitet.':''
+    const ref=canUpdate(i)?reference(i):null
+    openValues({db,source:schema+'.'+table,row:offset+i+1,fields,whole,reason,
+     save:!reason&&ref?values=>request(db,'update',{schema,table,values,...ref},signal):null,
+     refresh:()=>{if(!signal.aborted)reload(offset,true)}})
+   }
+   const heads=data.columns.map((name,i)=>button(name,options.sort===name?(options.desc?'ArrowDown':'ArrowUp'):columns[i]?.pk?'KeyRound':null,()=>{
     options.desc=options.sort===name&&!options.desc;options.sort=name;reload(0)
    },'quiet','Sortér efter '+name))
+   const hasFields=columns.some(writable)
    const rows=data.rows.map((row,i)=>[...(data.canWrite?[h('div','actions compact',
-    editable&&button('','Pencil',()=>edit(i),'quiet','Rediger række'),
-    button('','Copy',()=>edit(i,true),'quiet','Kopiér række'),
-    editable&&button('','Trash2',()=>remove(i),'quiet remove','Slet række'))]:[]),
-    ...row.map((v,j)=>cell(v,data.columns[j]))])
+    canUpdate(i)&&hasFields&&button('','Pencil',()=>show(i),'quiet','Rediger række'),
+    button('','Copy',()=>insert(i),'quiet','Kopiér række'),
+    canUpdate(i)&&button('','Trash2',()=>remove(i),'quiet remove','Slet række'))]:[]),
+    ...row.map((v,j)=>cell(v,data.columns[j],canUpdate(i)&&writable(columns[j]),()=>show(i,j)))])
    results.replaceChildren(grid([...(data.canWrite?['Handlinger']:[]),...heads],rows,'data'))
    if(!data.rows.length)results.append(empty('Ingen rækker',options.filter?'Prøv at ændre filteret.':'Der er ingen rækker at vise på denne side.'))
    const prev=button('','ChevronLeft',()=>reload(Math.max(0,offset-options.limit)),'','Forrige side')
@@ -83,6 +101,10 @@ export function showRows(container,{db,schema,table,params,filters,meta,sql,sign
    footer.replaceChildren(h('span','muted',data.rows.length?'Række '+num(offset+1)+'–'+num(offset+data.rows.length):'0 rækker',
     data.canWrite&&!editable?' • Redigering kræver en primærnøgle.':''),
     h('div','actions',select([25,50,100,250,500].map(n=>[n,n+' pr. side']),options.limit,'Rækker pr. side',n=>{options.limit=Number(n);reload(0)}),prev,nextPage))
+   if(previous){
+    const current=results.querySelector('.scroll')
+    current.scrollLeft=x;current.scrollTop=y;container.scrollTop=outer
+   }
   }catch(e){if(!signal.aborted&&stamp===revision)results.replaceChildren(failed(e,()=>reload()))}
  }
  reload()
