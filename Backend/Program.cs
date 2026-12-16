@@ -23,6 +23,17 @@ public class Program
     public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
+        // Run the deployment job without starting Discord, cleanup or reminders.
+        if (args is ["--migrate-only"])
+        {
+            var connection = Environment.GetEnvironmentVariable("MIGRATION_CONNECTION")
+                ?? throw new InvalidOperationException("MIGRATION_CONNECTION mangler.");
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseNpgsql(connection).Options;
+            await using var db = new ApplicationDbContext(options);
+            await db.Database.MigrateAsync();
+            return;
+        }
 
         // Add services to the container.
         builder.Services.AddControllers().AddJsonOptions(options =>
@@ -339,7 +350,8 @@ public class Program
         var logger = app.Services.GetRequiredService<ILogger<Program>>();
         logger.LogInformation("Discord bot starter op...");
 
-        // Kør migrationer automatisk ved deploy/startup.
+        // The legacy deployment still migrates on startup until cutover.
+        if (builder.Configuration.GetValue("MIGRATE_ON_START", true))
         using (var scope = app.Services.CreateScope())
         {
             var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();

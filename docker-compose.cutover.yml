@@ -1,0 +1,31 @@
+# Apply together with docker-compose.yml only after verified import.
+services:
+  db:
+    profiles: [legacy]
+  backend:
+    depends_on: !override
+      minio:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      DEFAULT_CONNECTION: ${ML_API_CONNECTION:?required}
+      MIGRATE_ON_START: "false"
+      EVENTS_SEED_DEFAULTS: "false"
+    volumes:
+      - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
+    networks:
+      - prod
+  migrate:
+    profiles: [maintenance]
+    build: ./Backend
+    command: ["--migrate-only"]
+    environment:
+      MIGRATION_CONNECTION: ${ML_MIGRATION_CONNECTION:?required}
+    volumes:
+      - ${ML_CA_FILE:?required}:/etc/ml/ca.crt:ro
+    networks: [prod]
+networks:
+  prod:
+    external: true
+    name: ${ML_PROD_NETWORK:?required}

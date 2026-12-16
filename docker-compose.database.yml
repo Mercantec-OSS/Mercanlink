@@ -1,0 +1,64 @@
+x-db: &db
+  build: ./ops/postgres
+  restart: unless-stopped
+  stop_grace_period: 90s
+  healthcheck:
+    test: ["CMD", "gosu", "postgres", "psql", "-X", "-U", "postgres", "-d", "appdb", "-Atc", "SELECT 1"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+services:
+  ml-dev:
+    <<: *db
+    environment:
+      ML_STAGE: dev
+      POSTGRES_DB: appdb
+      POSTGRES_PASSWORD: ${ML_DEV_ADMIN:?required}
+      APP_CIDR: ${ML_DEV_NET:?required}
+      CONNECTOR_CIDR: ${ML_CONNECTOR:?required}
+    volumes:
+      - dev_data:/var/lib/postgresql/data
+      - ${ML_TLS:?required}/dev:/tls:ro
+    ports:
+      - "${ML_BIND:?required}:20543:5432"
+    networks: [dev]
+  ml-prod:
+    <<: *db
+    environment:
+      ML_STAGE: prod
+      POSTGRES_DB: appdb
+      POSTGRES_PASSWORD: ${ML_PROD_ADMIN:?required}
+      APP_CIDR: ${ML_PROD_NET:?required}
+      CONNECTOR_CIDR: ${ML_CONNECTOR:?required}
+      ARCHIVE_ENABLED: ${ML_ARCHIVE:-false}
+      PGBACKREST_PG1_PATH: /var/lib/postgresql/data
+      PGBACKREST_REPO1_TYPE: s3
+      PGBACKREST_REPO1_PATH: /mercanlink/prod
+      PGBACKREST_REPO1_S3_URI_STYLE: path
+      PGBACKREST_REPO1_S3_REGION: auto
+      PGBACKREST_REPO1_S3_ENDPOINT: ${ML_ENDPOINT:-}
+      PGBACKREST_REPO1_S3_BUCKET: ${ML_BUCKET:-}
+      PGBACKREST_REPO1_S3_KEY: ${ML_ACCESS:-}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${ML_SECRET:-}
+      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
+      PGBACKREST_REPO1_CIPHER_PASS: ${ML_CIPHER:-}
+      PGBACKREST_REPO1_RETENTION_FULL_TYPE: time
+      PGBACKREST_REPO1_RETENTION_FULL: "30"
+    volumes:
+      - prod_data:/var/lib/postgresql/data
+      - ${ML_TLS:?required}/prod:/tls:ro
+    ports:
+      - "${ML_BIND:?required}:20544:5432"
+    networks: [prod]
+networks:
+  dev:
+    ipam:
+      config:
+        - subnet: ${ML_DEV_NET:?required}
+  prod:
+    ipam:
+      config:
+        - subnet: ${ML_PROD_NET:?required}
+volumes:
+  dev_data:
+  prod_data:

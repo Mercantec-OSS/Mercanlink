@@ -8,7 +8,7 @@ services:
       - "9301:8080"
     environment:
       - ASPNETCORE_URLS=http://+:8080
-      - DEFAULT_CONNECTION=Host=db;Port=5432;Database=appdb;Username=appuser;Password=apppassword;
+      - DEFAULT_CONNECTION=Host=db;Port=5432;Database=appdb;Username=appuser;Password=${ML_LEGACY_PASSWORD:?required};
       - DISCORD_TOKEN=${DISCORD_TOKEN}
       - MERCANTEC_AUTH_ISSUER=${MERCANTEC_AUTH_ISSUER:-https://auth.mercantec.tech}
       - MERCANTEC_AUTH_AUDIENCE=${MERCANTEC_AUTH_AUDIENCE:-mercantec-apps}
@@ -75,24 +75,11 @@ services:
     environment:
       POSTGRES_DB: appdb
       POSTGRES_USER: appuser
-      POSTGRES_PASSWORD: apppassword
+      POSTGRES_PASSWORD: ${ML_LEGACY_PASSWORD:?required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - app-network
-
-  # Let web-UI til Postgres (tabeller + SQL) — samme creds som `db`-servicen
-  #pgweb:
-  #  image: sosedoff/pgweb:latest
-  #  restart: unless-stopped
-  #  depends_on:
-  #    - db
-  #  environment:
-  #    DATABASE_URL: postgres://appuser:apppassword@db:5432/appdb?sslmode=disable
-  #  ports:
-  #    - "9304:8081"
-  #  networks:
-  #    - app-network
 
   minio:
     image: minio/minio:latest
