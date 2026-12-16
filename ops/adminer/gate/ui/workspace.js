@@ -2,6 +2,7 @@ import {h,button,input,icon,grid,empty,request,toast,loading,failed,quote,relati
 import {renderSql} from './sql.js'
 import {showRows,structure,createObject} from './records.js'
 import {exportData} from './transfer.js'
+import {connectionButton} from './connection.js'
 
 const kinds={table:['Table2','Tabel'],view:['Eye','Visning'],materialized:['Eye','Materialiseret visning'],sequence:['Hash','Sekvens'],function:['Braces','Funktion'],procedure:['Braces','Procedure']}
 export function workspace(root,{me,db,params,route,filters,chooseDb}){
@@ -13,7 +14,8 @@ export function workspace(root,{me,db,params,route,filters,chooseDb}){
  const side=button('','PanelLeft',()=>root.classList.toggle('toggled'),'quiet','Vis eller skjul objekter')
  const title=h('div','crumbs',side,button('Databaser',null,()=>route('/'),'quiet'),icon('ChevronRight',15),h('strong','',friendly(db)),right(db))
  root.append(left,main)
- head.append(title);body.append(loading())
+ const connection=h('div','actions',h('code','muted address',db.host+':'+db.port),connectionButton(db))
+ head.append(h('div','line',title,connection));body.append(loading())
  let tree,selected,schema,table,current,cleanup
  const view=params.get('view')||'overview'
  function navigate(view,table,s=schema,extra={}){
@@ -84,7 +86,7 @@ export function workspace(root,{me,db,params,route,filters,chooseDb}){
     table&&button('Data','Table2',()=>navigate('data',table),view==='data'?'active':''),
     table&&button('Struktur','Columns3',()=>navigate('structure',table),view==='structure'?'active':''),
     button('SQL-editor','SquareTerminal',()=>sql(),view==='sql'?'active':''))
-   head.replaceChildren(h('div','line',title,h('code','muted address',db.host+':'+db.port)),tabs)
+   head.replaceChildren(h('div','line',title,connection),tabs)
    body.replaceChildren()
    const context={me,db,params,filters,tree,table,schema,sql,refresh,signal,ddl,kind:current?.kind}
    if(view==='sql'){

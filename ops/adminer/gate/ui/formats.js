@@ -1,0 +1,68 @@
+// A target is always taken from the authorized catalogue. Never use tree.user
+// or a Docker host here: they describe the web application's own connection.
+export function profile(db) {
+  if (db.id.startsWith('lab-')) return {user:db.database, ca:'', lab:true}
+  if (db.id==='demo') return {user:'demo_user', ca:'pg-demo-ca.crt'}
+  return {user:'', ca:'mercanlink-ca.crt'}
+}
+
+export const formats = {
+  npgsql: ['C# / .NET – Npgsql', 'Brug strengen med Npgsql eller EF Core. Gem den lokalt i User Secrets under ConnectionStrings:Postgres.', 'txt'],
+  json: ['.NET – User Secrets / appsettings.json', 'Højreklik på projektet i Visual Studio, og vælg Manage User Secrets. Tilføj Postgres under ConnectionStrings, og læs med GetConnectionString("Postgres").', 'json'],
+  uri: ['PostgreSQL – URI', 'Indsæt adressen i en klient med libpq. Brug selve adressen uden psql foran.', 'txt'],
+  env: ['.env – DATABASE_URL', 'Indsæt linjen i din lokale .env til en libpq-klient. Føj .env til .gitignore.', 'env.example'],
+  psql: ['Terminal – psql', 'Kør kommandoen i PowerShell eller en terminal med psql installeret. Indtast koden, når psql spørger.', 'txt'],
+  python: ['Python – psycopg 3', 'Installér med pip install "psycopg[binary]". Kør eksemplet for at se navnet på den tilsluttede database.', 'py'],
+  node: ['Node.js – pg', 'Kør npm install pg. Gem som en lokal .mjs-fil, og kør den med Node.js.', 'mjs'],
+  jdbc: ['Java – JDBC', 'Brug URL’en med PostgreSQL-driveren til JDBC og DriverManager.getConnection.', 'txt'],
+  fields: ['DBeaver / pgAdmin – felter', 'Vælg PostgreSQL. Brug værdierne enkeltvis, vælg verify-full under SSL og angiv rodcertifikatet, hvis det kræves.', 'txt']
+}
+
+const encode = value => encodeURIComponent(value).replace(/[!'()*]/g, c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())
+const quoted = v => '"'+String(v).replaceAll('"','""')+'"'
+const json = JSON.stringify
+
+export function connectionText(format,db,{user,password,ca}) {
+  const {host,port,database} = db
+  const lab=profile(db).lab
+  const cert=lab?'system':ca.trim()
+  const name=user.trim() || 'DIT_BRUGERNAVN'
+  const pass=password || 'DIN_ADGANGSKODE'
+  const uri=withCode=>'postgresql://'+encode(name)+(withCode?':'+encode(pass):'')+'@'+host+':'+port+'/'+encode(database)
+    +'?sslmode=verify-full&sslrootcert='+encode(cert)
+  switch(format){
+    case 'npgsql':
+    case 'json': {
+      const conn='Host='+host+';Port='+port+';Database='+quoted(database)+';Username='+quoted(name)+';Password='+quoted(pass)
+        +';SSL Mode=VerifyFull;'+(lab?'':'Root Certificate='+quoted(cert)+';')
+      return format==='json'?json({ConnectionStrings:{Postgres:conn}},null,2):conn
+    }
+    case 'uri': return uri(true)
+    case 'env': return 'DATABASE_URL="'+uri(true)+'"'
+    // Keep the password out of process arguments and shell history.
+    case 'psql': return 'psql -W "'+uri(false)+'"'
+    case 'jdbc': return 'jdbc:postgresql://'+host+':'+port+'/'+encode(database)+'?sslmode=verify-full'+
+      (lab?'&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory':'&sslrootcert='+encode(cert))+
+      '&user='+encode(name)+'&password='+encode(pass)
+    case 'python': return [
+      'import psycopg','','with psycopg.connect('+json(uri(true))+') as db:',
+      '    print(db.execute("SELECT current_database()").fetchone()[0])'
+    ].join('\n')
+    case 'node': return [
+      'import { Client } from "pg";',
+      ...(!lab?['import { readFileSync } from "node:fs";']:[]),'',
+      'const db = new Client({',
+      '  host: '+json(host)+', port: '+port+',',
+      '  database: '+json(database)+', user: '+json(name)+',',
+      '  password: '+json(pass)+',',
+      '  ssl: { rejectUnauthorized: true'+(lab?'':', ca: readFileSync('+json(cert)+', "utf8")')+' }',
+      '});','','await db.connect();','try {','  console.log((await db.query("SELECT current_database()")).rows);',
+      '} finally {','  await db.end();','}'
+    ].join('\n')
+    case 'fields': return [
+      ['Host',host],['Port',port],['Database',database],['Username',name],['Password',pass],
+      ['SSL mode','verify-full'],['Root certificate',lab?'Systemets CA-lager':cert]
+    ].map(([label,v])=>label+' = '+v).join('\n')
+    default: throw Error('Ukendt format.')
+  }
+}

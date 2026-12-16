@@ -19,6 +19,12 @@ Rettighederne gælder også for administratorer. Vedligeholdelsesdatabasen og da
 
 ### Dagligt arbejde
 
+Vælg **Tilslut** i listen eller **Tilslut lokalt** inde i databasen. Formatmenuen indeholder Npgsql, .NET User Secrets, PostgreSQL-URI, .env, psql, Python, Node.js, JDBC og felter til DBeaver eller pgAdmin. Knappen **Hent skabelon** gemmer altid en fil uden adgangskode. Udfyld eventuelle pladsholdere, og hold lokale hemmeligheder uden for Git. Ved brug af psql skrives koden i terminalen.
+
+Ejeren af en Lab-booking kan vælge **Hent mit Lab-login**. Lab kontrollerer ejerskab med den indloggede brugers Auth-identitet. Andre brugere kan se skabeloner for tildelte databaser. Login til DEV og PROD kræver et personligt PostgreSQL-login pr. miljø. Demo kræver desuden en tilladt IP-adresse. Brug det tilhørende CA-certifikat for disse tre mål og angiv den lokale sti. Lab bruger systemets CA-lager. Se [PostgreSQLs forbindelsesparametre](https://www.postgresql.org/docs/16/libpq-connect.html), [Npgsql og TLS](https://www.npgsql.org/doc/security.html) og [JDBC og TLS](https://jdbc.postgresql.org/documentation/ssl/).
+
+Kør `node --test formats.test.js` i `ops/adminer/gate/ui` for at teste formater, specialtegn, adresser og certifikatvalg.
+
 - Vælg et skema eller en tabel i træet. **Data** viser rækker med søgning, filter, sortering og sidevalg. Klik på en værdi for at se hele indholdet. I DEV kan du indsætte eller kopiere rækker. Ændring og sletning kræver en primærnøgle og en uændret rækkeversion.
 - **Struktur** viser kolonner, nøgler, indeks, triggere og definitioner. I DEV kan du oprette objekter og redigere tabelstrukturen. Læs altid bekræftelsen ved sletning.
 - I **SQL-editor** kører Ctrl+Enter eller Cmd+Enter markeringen eller hele fanen. **Plan** viser EXPLAIN. Åbn en SQL-fil i en ny fane med uploadknappen. Kladder og de seneste 20 forespørgsler gemmes pr. bruger og database i fanens session. Undgå hemmeligheder i forespørgsler. En webforespørgsel bruger en ny PostgreSQL-forbindelse og sin egen transaktion. Webklienten accepterer almindelig SQL og afgrænset DDL. Roller, serveradministration, installation af udvidelser og procedurekode er ikke en del af editoren.

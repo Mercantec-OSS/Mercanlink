@@ -36,6 +36,7 @@ var catalog = new Catalog(builder.Configuration["ML_DATABASE_HOST"]!, app.Logger
 var grants = new Grants("/state/access.db");
 using var sessions = new MemoryCache(new MemoryCacheOptions { SizeLimit = 4096 });
 using var directory = new DirectoryClient(issuer);
+using var localConnection = new LocalConnection();
 var js = File.ReadAllText("login.js");
 var html = $"""
 <!doctype html><html lang="da"><meta charset="utf-8"><title>Mercantec Data Studio</title>
@@ -155,7 +156,7 @@ app.Run(async ctx =>
         await res.SendFileAsync("ui/index.html",ct);
         return;
     }
-    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import)\z");
+    var databaseRequest = Regex.Match(path, @"\A/api/db/([a-z0-9-]+)/(tree|structure|rows|sql|insert|update|delete|export|import|lab-login|ca)\z");
     if (databaseRequest.Success)
     {
         var id = databaseRequest.Groups[1].Value;
@@ -166,7 +167,8 @@ app.Run(async ctx =>
         var db = (await catalog.Get(ct)).SingleOrDefault(t => t.Id == id);
         if (db == null) { await Error(404, "Databasen er ikke tilgængelig."); return; }
         app.Logger.LogInformation("Studio {Subject} {Database} {Operation}", actor.Sub, db.Id, action);
-        if (action is "export" or "import") await Transfer.Handle(ctx, db, action);
+        if (action is "lab-login" or "ca") await localConnection.Handle(ctx, db, ticket, action);
+        else if (action is "export" or "import") await Transfer.Handle(ctx, db, action);
         else await Database.Handle(ctx, db, action);
         return;
     }

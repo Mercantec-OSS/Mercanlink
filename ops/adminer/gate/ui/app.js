@@ -1,6 +1,7 @@
 import './style.css'
 import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,confirmAction,failed,invoke} from './common.js'
 import {workspace} from './workspace.js'
+import {connectionButton} from './connection.js'
 
 let me, cleanup, directoryRequest, catTimer
 const root=$('root')
@@ -34,6 +35,7 @@ async function logout(){
  location.replace('/signed-out')
 }
 function render(){
+ if($('dialog').open)$('dialog').close()
  cleanup?.();cleanup=null;directoryRequest?.abort();clearTimeout(catTimer)
  const p=query(), admin=location.pathname==='/admin'&&me.admin
  const db=me.databases.find(x=>x.id===p.get('db'))
@@ -83,7 +85,7 @@ function homePage(){
    return h('tr',{onclick:e=>{if(!e.target.closest('button'))open()}},
     h('td','',h('div','identity',star,badge(d),h('div','name',button(name,null,open,'textlink'),h('small','muted',name===d.database?'Postgres Lab':d.database)))),
     h('td','host',d.host),h('td','',h('code','port',d.port)),h('td','',right(d)),
-    h('td','',h('div','actions end',me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
+    h('td','',h('div','actions end',connectionButton(d,true),me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
      button('','SquareTerminal',()=>route('/',{db:d.id,view:'sql'}),'quiet','SQL-editor til '+name),
      button('','ChevronRight',open,'quiet','Åbn '+name))))
   }),'catalogTable'))
