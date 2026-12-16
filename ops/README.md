@@ -4,6 +4,12 @@ Den eksisterende API bruger fortsat den oprindelige database indtil et kontrolle
 
 ## Adgang for udviklere
 
+Åbn [Adminer](https://db.mercanlink.dk), log ind med Mercantec Auth og vælg DEV eller PROD. Brug dit personlige PostgreSQL-login til det valgte miljø. Log ud af Adminer, før du skifter miljø. Brug af Mercantec Auth alene giver ingen databaseadgang.
+
+Dokploy kører docker-compose.adminer.yml separat. Cloudflare-tunnelen peger på localhost:9304. Gatewayen validerer Mercantec Auth og videresender til Adminer på loopback i samme netværksnamespace. Begge services skal genoprettes sammen, hvis gatewayens container udskiftes. ML_ADMIN_DEV_IP og ML_ADMIN_PROD_IP skal matche databaseprojektets værdier. Adminer bruger de private Docker-navne og verificerer PostgreSQL-certifikaterne med ML_CA_FILE.
+
+Før import skal alle personlige login spærres midlertidigt med provision.sh disable på begge instanser. Genaktivér kun de tidligere aktive brugere efter kontrol af den importerede database med ALTER ROLE og LOGIN. Bevar eksisterende adgangskoder og rettigheder.
+
 | Miljø | DNS-navn | Port | Database | Rettighed |
 |---|---|---:|---|---|
 | DEV | mercanlink-db.mercantec.tech | 20543 | appdb | Ejer af applikationsobjekter |
