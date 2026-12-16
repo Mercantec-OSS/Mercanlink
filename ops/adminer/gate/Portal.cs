@@ -99,12 +99,12 @@ sealed class Catalog(string publicHost, ILogger logger)
 }
 
 // One durable event per change. No access tokens or account details on disk.
-sealed class Grants
+sealed partial class Grants
 {
     private readonly string connection;
     public Grants(string path)
     {
-        connection = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
+        connection = new SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString();
         using var db = Open();
         using var migration = db.BeginTransaction();
         using var q = db.CreateCommand();
@@ -133,6 +133,8 @@ sealed class Grants
                 """;
             q.ExecuteNonQuery();
         }
+        q.CommandText = TeamSchema;
+        q.ExecuteNonQuery();
         migration.Commit();
     }
     private SqliteConnection Open()

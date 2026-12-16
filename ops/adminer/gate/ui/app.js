@@ -2,20 +2,25 @@ import './style.css'
 import {h,$,api,icon,input,select,button,toast,grid,empty,loading,right,badge,friendly,dialog,confirmAction,failed,invoke} from './common.js'
 import {workspace} from './workspace.js'
 import {connectionButton} from './connection.js'
+import {teams} from './teams.js'
 
 let me, cleanup, directoryRequest, catTimer
 const root=$('root')
+let index=history.state?.index??0,restoring=false
+history.replaceState({index},'',location.href)
+const canLeave=()=>!cleanup?.canLeave||cleanup.canLeave()
 const query=()=>new URLSearchParams(location.search)
 const route=(path,params={})=>{
+ if(!canLeave())return
  const url=new URL(path,location.origin)
  for(const [k,v] of Object.entries(params))if(v!=null&&v!=='')url.searchParams.set(k,v)
- history.pushState({},'',url)
+ history.pushState({index:++index},'',url)
  render()
 }
 function filters(changes){
  const u=new URL(location.href)
  for(const [key,val] of Object.entries(changes))if(val)u.searchParams.set(key,val);else u.searchParams.delete(key)
- history.replaceState({},'',u)
+ history.replaceState({index},'',u)
 }
 const initial=name=>name?.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()||'–'
 function chooseDb(next){
@@ -30,7 +35,9 @@ function chooseDb(next){
  dialog('Vælg database',[term,result])
 }
 async function logout(){
+ if(!canLeave())return
  await api('/auth/logout',{})
+ cleanup?.()
  sessionStorage.clear()
  location.replace('/signed-out')
 }
@@ -38,6 +45,7 @@ function render(){
  if($('dialog').open)$('dialog').close()
  cleanup?.();cleanup=null;directoryRequest?.abort();clearTimeout(catTimer)
  const p=query(), admin=location.pathname==='/admin'&&me.admin
+ const teamView=admin&&p.get('view')==='teams'
  const db=me.databases.find(x=>x.id===p.get('db'))
  const sql=!admin&&p.get('view')==='sql'
  const home=()=>route('/')
@@ -47,12 +55,14 @@ function render(){
   h('nav',{'aria-label':'Hovedmenu'},
    button('Databaser','Layers3',home,!admin&&!sql?'active':''),
    me.databases.length>0&&button('SQL-editor','SquareTerminal',()=>db?openSql(db):chooseDb(openSql),sql?'active':''),
-   me.admin&&button('Adgang','Users',()=>route('/admin',{db:db?.id}),admin?'active':'')),
+   me.admin&&button('Adgang','KeyRound',()=>route('/admin',{db:db?.id}),admin&&!teamView?'active':''),
+   me.admin&&button('Teams','Users',()=>route('/admin',{view:'teams'}),teamView?'active':'')),
   h('div','account',h('span','avatar',initial(me.name)),h('div','who',me.name,me.admin&&h('small','muted','Administrator')),
    button('','LogOut',logout,'quiet','Log ud'))))
  root.className=(db&&!admin)?'work':'page'
  root.replaceChildren()
- if(admin)access(db||me.databases[0])
+ if(teamView)cleanup=teams(root,{me,params:p,route,refreshMe})
+ else if(admin)access(db||me.databases[0])
  else if(db)cleanup=workspace(root,{me,db,params:p,route,filters,chooseDb})
  else homePage()
 }
@@ -84,7 +94,7 @@ function homePage(){
    star.setAttribute('aria-pressed',String(stars.has(d.id)))
    return h('tr',{onclick:e=>{if(!e.target.closest('button'))open()}},
     h('td','',h('div','identity',star,badge(d),h('div','name',button(name,null,open,'textlink'),h('small','muted',name===d.database?'Postgres Lab':d.database)))),
-    h('td','host',d.host),h('td','',h('code','port',d.port)),h('td','',right(d)),
+    h('td','host',d.host),h('td','',h('code','port',d.port)),h('td','',right(d),teamLine(me.teamAccess?.[d.id])),
     h('td','',h('div','actions end',connectionButton(d,true),me.admin&&button('','Users',()=>route('/admin',{db:d.id}),'quiet','Administrer adgang til '+name),
      button('','SquareTerminal',()=>route('/',{db:d.id,view:'sql'}),'quiet','SQL-editor til '+name),
      button('','ChevronRight',open,'quiet','Åbn '+name))))
@@ -98,6 +108,11 @@ function homePage(){
  select([['default','Standard'],['name','Navn'],['port','Port']],sort,'Sortering',s=>{sort=s;filters({sort});update()}))),list)
  update()
 }
+const levels={read:'Kun læsning',edit:'Redigering'}
+function teamLine(sources){
+ if(!sources?.length)return null
+ return h('small','muted team-origin','Via '+sources.map(s=>s.name+' ('+levels[s.accessLevel].toLowerCase()+')').join(', '))
+}
 function access(db){
  if(!db){root.append(empty('Ingen databaser','Kataloget er tomt. Prøv at hente databaserne igen.',button('Opdater','RotateCw',start)));return}
  const chooser=select(me.databases.map(d=>[d.id,friendly(d)+' ('+d.port+')']),db.id,'Database',id=>route('/admin',{db:id}))
@@ -105,13 +120,31 @@ function access(db){
  const search=input('Søg efter navn eller e-mail','',{type:'search'})
  const notice=h('p',{class:'muted',role:'status'},'Skriv mindst to tegn for at søge i Mercantec Auth.')
  const own=h('div','actions own-access')
- const levels={read:'Kun læsning',edit:'Redigering'}
- let grants=[],matches=[],busy=false,ready=false
+ const teamPanel=h('section','panel pad team-assignments',loading())
+ let grants=[],matches=[],busy=false,ready=false,assignedTeams=[],available=[]
+ const inherited=id=>assignedTeams.filter(t=>t.members.some(u=>u.id===id)).map(t=>({name:t.name,accessLevel:t.level}))
  root.append(h('div','headline',h('div','',h('h1','', 'Adgang'),h('p','muted','Tildelinger gælder kun i Data Studio. De ændrer ikke personlige PostgreSQL-login.'))),
  h('div','line panel context',h('div','actions db-choice',badge(db),chooser),own,button('Åbn database','ArrowUpRight',()=>route('/',{db:db.id}))),
- h('div','split',h('section','panel pad',h('h2','', 'Giv adgang'),h('div','search',icon('Search'),search),notice,results),
- h('section','panel pad',h('h2','', 'Tildelte adgange'),people)))
+ teamPanel,
+ h('div','split',h('section','panel pad',h('h2','', 'Giv personlig adgang'),h('div','search',icon('Search'),search),notice,results),
+ h('section','panel pad',h('h2','', 'Personlige tildelinger'),people)))
  root.append(h('p','muted grant-note','Administratorer i Mercantec Auth beholder mindst læseadgang til alle databaser og fuld adgang til DEV.'))
+ function drawTeams(){
+  const open=(team,preselect)=>route('/admin',{view:'teams',team,db:preselect?db.id:null})
+  const picker=select([['','Vælg et team'],...available.map(t=>[t.id,t.name])],'','Vælg et eksisterende team')
+  const add=button('Tilføj team','Users',()=>open(picker.value,true))
+  add.disabled=true
+  picker.onchange=()=>{add.disabled=!picker.value}
+  teamPanel.replaceChildren(
+   h('div','line',h('h2','','Teams med adgang',h('span','count',assignedTeams.length)),
+    h('div','actions team-assign-controls',available.length>0&&[picker,add],button('Nyt team','Plus',()=>open('new',true)))),
+   h('p','muted',assignedTeams.length?'Det højeste niveau fra teams og personlige tildelinger gælder.':'Intet team har adgang til denne database endnu.'),
+   ...assignedTeams.map(t=>h('div','person',h('span','avatar',icon('Users',17)),
+    h('div','name',button(t.name,null,()=>open(t.id),'textlink'),h('small','muted',t.members.length+(t.members.length===1?' medlem':' medlemmer'))),
+    h('div','actions',right({canEdit:t.level==='edit',access:levels[t.level]}),
+     button('Rediger team','Pencil',()=>open(t.id),'quiet','Rediger teamet '+t.name))))
+  )
+ }
  function action(...args){
   const b=button(...args)
   b.disabled=busy||!ready
@@ -129,7 +162,10 @@ function access(db){
    if(!grant)grants=grants.filter(g=>g.userId!==id)
    else if(assigned)assigned.accessLevel=level
    else grants.push({...user,userId:id,accessLevel:level})
-   if(self){db.canEdit=level==='edit';db.access=levels[level]}
+   if(self){
+    db.canEdit=level==='edit'||inherited(id).some(x=>x.accessLevel==='edit')
+    db.access=levels[db.canEdit?'edit':'read']
+   }
    toast(level?'Adgang gemt · '+levels[level]:'Adgang fjernet')
   }finally{busy=false}
   draw()
@@ -147,7 +183,9 @@ function access(db){
     h('span','',h('strong','',title),h('span',{id:'level-'+key,class:'muted'},description)),icon(edit?'Pencil':'LockKeyhole')))
   }
   const {confirm}=dialog(self?'Min adgang':current?'Skift adgangsniveau':'Giv adgang',[
-   h('p','',h('strong','',recipient(user)),' · ',friendly(db)),choices
+   h('p','',h('strong','',recipient(user)),' · ',friendly(db)),choices,
+   teamLine(inherited(user.userId||user.id)),
+   inherited(user.userId||user.id).some(s=>s.accessLevel==='edit')&&h('p','warning','Brugeren kan fortsat redigere via sit team, selv med en personlig læseadgang.')
   ],form=>save(user,form.elements.level.value),current?'Gem ændring':'Giv adgang')
   if(current){
    confirm.disabled=true
@@ -162,24 +200,35 @@ function access(db){
  function row(user,searchResult){
   const id=user.id||user.userId,name=user.displayName||user.email||id
   const current=grants.find(g=>g.userId===id)?.accessLevel
-  const remove=()=>confirmAction('Fjern adgang?',recipient(user)+' mister sin særskilte adgang til '+friendly(db)+'.',()=>save(user,null),'Fjern')
-  return h('div','person',h('span','avatar',initial(name)),h('div','name',name,h('small','muted',user.email)),
+  const sources=inherited(id)
+  const remaining=sources.length?' Adgang via '+sources.map(s=>s.name).join(', ')+' bevares.':''
+  const remove=()=>confirmAction('Fjern adgang?',recipient(user)+' mister sin særskilte adgang til '+friendly(db)+'.'+remaining,()=>save(user,null),'Fjern')
+  return h('div','person',h('span','avatar',initial(name)),h('div','name',name,h('small','muted',user.email),teamLine(sources)),
    h('div','actions',
     current?right({canEdit:current==='edit',access:levels[current]}):action('Giv adgang','UserPlus',()=>chooseLevel(user),'','Giv adgang til '+name),
     !searchResult&&db.supportsEdit&&action('Skift','Pencil',()=>chooseLevel(user,current),'quiet','Skift adgangsniveau for '+name),
     !searchResult&&action('Fjern','X',remove,'quiet remove','Fjern adgang for '+name)))
  }
  function draw(){
+  const ownLevel=grants.find(g=>g.userId===me.sub)?.accessLevel||'read'
   own.replaceChildren(h('span','muted','Min adgang'),right(db))
-  if(db.supportsEdit&&!db.canDdl)own.append(action('Skift','Pencil',()=>chooseLevel({userId:me.sub,displayName:me.name},db.canEdit?'edit':'read'),'quiet','Skift min adgang'))
+  if(db.supportsEdit&&!db.canDdl)own.append(action('Skift','Pencil',()=>chooseLevel({userId:me.sub,displayName:me.name},ownLevel),'quiet','Skift min adgang'))
+  const via=teamLine(inherited(me.sub))
+  if(via)own.append(via)
   if(!ready)return
   const others=grants.filter(g=>g.userId!==me.sub)
   people.replaceChildren(...(others.length?others.map(u=>row(u,false)):[empty('Ingen tildelinger','Søg efter en bruger for at dele denne database.')]))
   results.replaceChildren(...matches.map(u=>row(u,true)))
  }
  async function load(){
-  try{grants=(await api('/api/grants')).filter(g=>g.databaseId===db.id);ready=true;draw()}
-  catch(e){people.replaceChildren(failed(e,load))}
+  try{
+   const [direct,list]=await Promise.all([api('/api/grants'),api('/api/teams')])
+   grants=direct.filter(g=>g.databaseId===db.id)
+   const all=list.map(t=>({...t,level:t.databases.find(d=>d.databaseId===db.id)?.accessLevel}))
+   assignedTeams=all.filter(t=>t.level)
+   available=all.filter(t=>!t.level)
+   ready=true;drawTeams();draw()
+  }catch(e){teamPanel.replaceChildren(failed(e,load));people.replaceChildren(failed(e,load))}
  }
  search.oninput=()=>{
   const text=search.value.trim()
@@ -196,10 +245,21 @@ function access(db){
  }
  draw();load()
 }
+async function refreshMe(){me=await api('/api/me')}
 async function start(){
- try{me=await api('/api/me');render()}
+ try{await refreshMe();render()}
  catch(e){root.replaceChildren(failed(e,start))}
 }
-addEventListener('popstate',render)
+addEventListener('popstate',event=>{
+ const next=event.state?.index??0
+ if(restoring){restoring=false;return}
+ if(next!==index&&!canLeave()){
+  restoring=true
+  history.go(index-next)
+  return
+ }
+ index=next
+ render()
+})
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 start()

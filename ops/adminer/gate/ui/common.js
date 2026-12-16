@@ -69,7 +69,7 @@ export async function api(url,data,signal){
  if(res.status===401||res.redirected){location.reload();throw Error('Din session er udløbet.')}
  if(!res.ok){
   const problem=await res.json().catch(()=>({}))
-  throw Object.assign(Error(problem.error||'Kunne ikke fuldføre handlingen ('+res.status+').'),{position:problem.position,code:problem.code})
+  throw Object.assign(Error(problem.error||'Kunne ikke fuldføre handlingen ('+res.status+').'),{status:res.status,position:problem.position,code:problem.code})
  }
  if(res.status===204)return
  if(res.headers.has('content-disposition'))return res

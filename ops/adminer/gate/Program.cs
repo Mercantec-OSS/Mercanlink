@@ -164,7 +164,7 @@ app.Run(async ctx =>
         if (req.Method != "POST" || req.Headers["X-Portal"] != "1")
         { await Error(403, "Du har ikke adgang til databasen."); return; }
         var target = (await catalog.Get(ct)).SingleOrDefault(t => t.Id == id);
-        var level = grants.List(actor.Sub,admin).GetValueOrDefault((actor.Sub,id));
+        var level = grants.Effective(actor.Sub,admin).GetValueOrDefault(id);
         if (!admin && level == null) { await Error(403, "Du har ikke adgang til databasen."); return; }
         if (target == null) { await Error(404, "Databasen er ikke tilgængelig."); return; }
         var db = target.Authorize(admin,level);
@@ -182,9 +182,11 @@ app.Run(async ctx =>
         if (path == "/api/me")
         {
             var all = await catalog.Get(ct);
-            var allowed = grants.List(actor.Sub,admin);
+            var sources = new Dictionary<string,List<TeamSource>>();
+            var allowed = grants.Effective(actor.Sub,admin,sources);
             await res.WriteAsJsonAsync(new { actor.Name, actor.Sub, admin,
-                databases = all.Select(t => t.Authorize(admin,allowed.GetValueOrDefault((actor.Sub,t.Id)))).OfType<Target>(),
+                databases = all.Select(t => t.Authorize(admin,allowed.GetValueOrDefault(t.Id))).OfType<Target>(),
+                teamAccess = sources.Where(pair => all.Any(t => t.Id == pair.Key)).ToDictionary(),
                 labUnavailable = admin && !all.Any(t => t.Cluster == "lab") },ct);
             return;
         }
@@ -193,9 +195,51 @@ app.Run(async ctx =>
             var term = req.Query["q"].ToString().Trim();
             if (term.Length is < 2 or > 120) { await Error(400,"Skriv mellem 2 og 120 tegn."); return; }
             var users = await directory.Users(ticket,ct);
-            await res.WriteAsJsonAsync(users.Where(u => u.Id != actor.Sub &&
+            var includeSelf = req.Query["includeSelf"] == "true";
+            await res.WriteAsJsonAsync(users.Where(u => (includeSelf || u.Id != actor.Sub) &&
                 ($"{u.DisplayName} {u.Email}".Contains(term, StringComparison.OrdinalIgnoreCase)
                 || u.Id.ToString() == term)).Take(20), ct);
+            return;
+        }
+        if (path == "/api/teams" && req.Method == "GET")
+        {
+            var teams = grants.Teams();
+            var users = teams.Any(t => t.MemberIds.Length > 0)
+                ? (await directory.Users(ticket,ct)).ToDictionary(u => u.Id)
+                : new Dictionary<Guid, DirectoryUser>();
+            await res.WriteAsJsonAsync(teams.Select(t => new {
+                t.Id, t.Name, t.Version, t.Databases,
+                members = t.MemberIds.Select(id => users.GetValueOrDefault(id)
+                    ?? new DirectoryUser(id,"Bruger …" + id.ToString("N")[^8..],null,true))
+            }),ct);
+            return;
+        }
+        var teamDelete = Regex.Match(path, @"\A/api/teams/([0-9a-fA-F-]{36})/delete\z");
+        if (path == "/api/teams" || teamDelete.Success)
+        {
+            if (req.Method != "POST" || !req.HasJsonContentType())
+            { await Error(400,"Forventede POST med JSON."); return; }
+            if (req.ContentLength > 1024 * 1024) { await Error(413,"Teamet er for stort."); return; }
+            try
+            {
+                if (teamDelete.Success)
+                {
+                    if (!Guid.TryParseExact(teamDelete.Groups[1].Value,"D",out var id))
+                        throw new TeamProblem("Ugyldigt team.");
+                    var deletion = await req.ReadFromJsonAsync<TeamDeletion>(ct) ?? throw new System.Text.Json.JsonException();
+                    grants.DeleteTeam(id,deletion.Version,actor.Sub);
+                    res.StatusCode = 204;
+                }
+                else
+                {
+                    var change = await req.ReadFromJsonAsync<TeamChange>(ct) ?? throw new System.Text.Json.JsonException();
+                    var activeUsers = (await directory.Users(ticket,ct)).Select(u => u.Id).ToHashSet();
+                    var team = grants.SaveTeam(change,actor.Sub,activeUsers,await catalog.Get(ct));
+                    await res.WriteAsJsonAsync(new { team.Id, team.Version },ct);
+                }
+            }
+            catch (TeamProblem e) { await Error(e.Status,e.Message); }
+            catch (System.Text.Json.JsonException) { await Error(400,"Ugyldige teamoplysninger."); }
             return;
         }
         if (path == "/api/grants" && req.Method == "GET")

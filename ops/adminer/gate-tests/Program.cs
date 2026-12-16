@@ -43,6 +43,8 @@ try
     Check(legacy.Count == 3 && !legacy.ContainsKey((bob,"dev")));
     Check(legacy[(alice,"dev")] == "edit" && legacy[(alice,"prod")] == "read");
     Check(legacy[(bob,"lab-1")] == "read");
+    Check(grants.Teams().Count == 0 && grants.Effective(alice)["dev"] == "edit");
+    Check(!grants.Effective(bob).ContainsKey("dev"));
     grants.Update(new("dev", bob, true, "read"), admin);
     grants.Update(new("lab-2", bob, true, "edit"), admin);
     grants.Update(new("dev", alice, true, "read"), admin);
@@ -64,8 +66,12 @@ try
     Check(clean.List(admin, true)[(admin,"prod")] == "edit");
     var former = clean.List(admin, false);
     Check(!former.ContainsKey((admin,"prod")) && former[(admin,"demo")] == "read");
+    Check(clean.Effective(admin, true)["prod"] == "edit");
+    Check(!clean.Effective(admin).ContainsKey("prod") && clean.Effective(admin)["demo"] == "read");
     clean.Update(new("prod", admin, false), admin);
     Check(!clean.List(admin, true).ContainsKey((admin,"prod")));
+
+    passed += TeamChecks.Run(Path.Combine(folder.FullName, "teams.db"));
 }
 finally
 {

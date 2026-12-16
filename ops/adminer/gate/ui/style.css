@@ -125,6 +125,12 @@ tbody tr:hover{background:var(--hover)}
 .person>.actions{gap:4px;margin-left:auto}
 .person small{font:12px/1.5 var(--sans);margin-top:0}
 .grant-note{margin-top:20px}
+.team-origin{max-width:290px;white-space:normal;overflow-wrap:anywhere;line-height:1.45;margin-top:4px}
+.team-assignments{margin-bottom:20px}
+.team-assignments .person{margin-top:12px;padding-bottom:0}
+.team-assign-controls select{width:min(230px,100%)}
+.team-assign-controls{min-width:0}
+.own-access .team-origin{flex-basis:100%}
 .access-options{display:grid;min-width:0;gap:12px;padding:0;border:0;margin:0}
 .access-option{display:flex;align-items:center;gap:12px;border:1px solid var(--edge);border-radius:var(--radius);padding:16px;cursor:pointer}
 .access-option input{min-height:16px;width:16px;flex:none;margin:0;accent-color:var(--accent)}
@@ -181,6 +187,11 @@ details[open] summary>svg:first-child{transform:rotate(90deg)}
 .rowfilter select{max-width:175px}
 .work.toggled{grid-template-columns:minmax(0,1fr)}
 .work.toggled aside{display:none}
+@media(max-width:1230px){
+ .topinner{gap:20px}
+ nav{gap:4px}
+ nav button{padding-inline:10px}
+}
 @media(max-width:1100px){
  .who,.brand small,.address{display:none}
  .catalogTable td,.catalogTable th{padding:12px}
@@ -196,6 +207,10 @@ details[open] summary>svg:first-child{transform:rotate(90deg)}
  .split{grid-template-columns:minmax(0,1fr)}
  .tabs,.actions,.line{min-width:0}
  .page .tools>.actions,.page .tools .search{width:100%}
+}
+@media(min-width:741px) and (max-width:850px){
+ nav button{padding-inline:8px;gap:4px}
+ nav:has(button:nth-child(4)) svg{display:none}
 }
 @media(max-width:740px){
  :root{--nav:108px}
@@ -231,9 +246,16 @@ details[open] summary>svg:first-child{transform:rotate(90deg)}
  .colform>.actions{gap:8px}
  .colform>.actions input:not([type=checkbox]){flex-basis:100%}
  .context,.pad{padding:16px}
+ .team-assign-controls select{flex:1 1 100%;width:100%}
+ .team-assign-controls{width:100%}
  .person>.actions{gap:8px}
  .person>.actions button,.own-access button{padding-inline:6px;gap:4px}
  .access-option{padding:12px}
  .line{gap:12px}
+}
+@media(max-width:430px){
+ nav:has(button:nth-child(4)) svg{display:none}
+ nav:has(button:nth-child(4)) button{padding-inline:3px}
+ .catalogTable .team-origin{max-width:175px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

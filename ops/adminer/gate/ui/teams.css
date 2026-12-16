@@ -1,0 +1,45 @@
+.team-search{max-width:400px;margin-bottom:16px}
+.team-list{overflow:clip}
+.team-entry{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr) auto;gap:16px;width:100%;border:0;border-radius:0;text-align:left;padding:16px 20px}
+.team-entry+.team-entry{border-top:1px solid var(--line)}
+.team-entry .name small{margin-top:4px}
+.team-entry .actions{min-width:0;justify-content:flex-end}
+.team-entry .badge{max-width:100%}
+.team-entry .badge span{overflow:hidden;text-overflow:ellipsis}
+.team-empty{display:grid;justify-items:center;text-align:center;gap:12px;padding:48px 20px}
+.team-empty>svg{color:var(--accent)}
+.team-empty button{margin-top:8px}
+.team-back{margin-bottom:12px;padding-inline:0}
+.team-heading{margin-bottom:20px}
+.team-name{max-width:500px;margin-bottom:24px}
+.team-conflict:not(:empty){margin-bottom:20px}
+.team-edit{align-items:start}
+.team-edit h2{display:flex;align-items:center}
+.team-edit .warning{margin-block:0}
+.team-edit .person{flex-wrap:nowrap}
+.team-edit .person>button{flex:none}
+.team-edit .person>.badge{flex:none}
+.team-hits:empty{display:none}
+.team-people,.team-hits,.team-databases{overflow:auto;max-height:min(480px,60dvh);overscroll-behavior:contain}
+.team-hits{max-height:min(250px,40dvh);background:var(--side);border-radius:var(--radius);padding-inline:12px}
+.team-hits .person:first-child{border-top:0}
+.team-blank{border-top:1px solid var(--line);padding-block:20px}
+.team-db{display:flex;align-items:center;gap:12px;min-width:0;padding:12px 0;border-top:1px solid var(--line)}
+.team-db .name{flex:1}
+.team-db .name small{margin-top:2px}
+.team-db select{width:148px}
+.team-db select:has(option[value="read"]:checked){color:var(--accent);border-color:var(--accent)}
+.team-db select:has(option[value="edit"]:checked){color:var(--green);border-color:var(--green)}
+.team-db select option{color:var(--body);background:var(--bg)}
+.team-save{position:sticky;bottom:0;padding:16px 0 20px;margin-top:24px;background:var(--bg);border-top:1px solid var(--line)}
+.team-save .actions{margin-left:auto}
+@media(max-width:740px){
+ .team-entry{grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:16px}
+ .team-entry>.actions{grid-area:2/2/3/4;justify-content:flex-start}
+ .team-entry>.actions:empty{display:none}
+ .team-save{padding:12px 0;gap:8px}
+ .team-save .muted{font-size:13px}
+ .team-db .dbicon,.team-edit .avatar{display:none}
+ .team-db select{width:135px;padding-inline:8px}
+ .team-db .name{font-size:13px}
+}

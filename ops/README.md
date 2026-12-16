@@ -21,6 +21,16 @@ På [Adgang](https://db.mercantec.tech/admin) vælger en administrator databasen
 
 Rettighederne gælder også for administratorer. Vedligeholdelsesdatabasen og databaseskabeloner er udeladt. Lab henter aktive bookinger fra `ml_portal.inventory`. Tildelinger følger databasens OID på Lab-serveren. Gennemgå Lab-tildelinger ved gendannelse eller udskiftning af hele klyngen. Nye PostgreSQL-porte kræver en post i `Catalog` i `ops/adminer/gate/Portal.cs`, et godkendt mål i `Database.Open` i `ops/adminer/gate/Database.cs`, TLS, en afgrænset tjenesterolle og en adgangsregel i PostgreSQL.
 
+### Teams
+
+En administrator kan oprette et [team i Data Studio](https://db.mercantec.tech/admin?view=teams), finde medlemmer i Mercantec Auth og vælge **Ingen adgang**, **Kun læsning** eller **Redigering** på hver database. Nye teams starter uden adgang. Fra **Adgang** kan du vælge et eksisterende team eller oprette et nyt. Her er læsning på den valgte database forudvalgt. Gennemgå medlemmer og databaser, og bekræft før rettighederne træder i kraft.
+
+Det højeste niveau fra personlige invitationer og alle brugerens teams gælder pr. database. Hvis et hold kun læser PROD, kan en bruger med en personlig redigeringstilladelse stadig skrive. Når tilladelsen fjernes, har brugeren stadig holdets læseadgang. For at fjerne al adgang skal du gennemgå både de personlige tildelinger og teammedlemskaberne. En administrator beholder sin grundadgang. Et medlemskab, som en administrator har givet sig selv, kræver fortsat Admin-rollen.
+
+Medlemskab kontrolleres på hver databaseforespørgsel. Når et team slettes eller et medlem fjernes, forsvinder kun teamets bidrag til adgangen. Brugere ser de teams, der giver dem adgang, i databaseoversigten. Kun administratorer kan se hele medlemslisten. Teamrettigheder gælder kun i Data Studio.
+
+Teamnavne, Auth-id'er, database-id'er og adgangsniveauer samt ændringshistorik ligger i den samme SQLite-fil som invitationerne. Tag en konsistent kopi af `state/access.db` før opdatering. Administratorer, der redigerer samme team samtidigt, skal hente den nyeste version efter en konflikt. Hvis Lab-kataloget er utilgængeligt, kan en eksisterende tildeling bevares eller fjernes. Gennemgå teamtildelinger ved gendannelse af Lab-klyngen.
+
 ### Dagligt arbejde
 
 Vælg **Tilslut** i listen eller **Tilslut lokalt** inde i databasen. Formatmenuen indeholder Npgsql, .NET User Secrets, PostgreSQL-URI, .env, psql, Python, Node.js, JDBC og felter til DBeaver eller pgAdmin. Knappen **Hent skabelon** gemmer altid en fil uden adgangskode. Udfyld eventuelle pladsholdere, og hold lokale hemmeligheder uden for Git. Ved brug af psql skrives koden i terminalen.
