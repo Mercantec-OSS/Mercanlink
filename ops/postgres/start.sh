@@ -16,7 +16,12 @@ EOF
 set -- postgres -c ssl=on -c ssl_cert_file=/run/ml/server.crt -c ssl_key_file=/run/ml/server.key \
   -c hba_file=/run/ml/hba -c password_encryption=scram-sha-256
 if [[ "$ML_STAGE" == prod && "${ARCHIVE_ENABLED:-false}" == true ]]; then
-  : "${PGBACKREST_REPO1_CIPHER_PASS:?}" "${PGBACKREST_REPO1_S3_KEY:?}" "${PGBACKREST_REPO1_S3_KEY_SECRET:?}"
+  for f in client known_hosts pgbackrest.conf; do
+    install -m 600 -o postgres "/archive-config/$f" "/run/ml/$f"
+  done
+  mkdir -p /etc/pgbackrest
+  ln -sf /run/ml/pgbackrest.conf /etc/pgbackrest/pgbackrest.conf
+  ln -sf /run/ml/pgbackrest.conf /etc/pgbackrest.conf
   set -- "$@" -c archive_mode=on -c archive_timeout=300s -c 'archive_command=pgbackrest --stanza=mercanlink archive-push "%p"'
 fi
 exec docker-entrypoint.sh "$@"

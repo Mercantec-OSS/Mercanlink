@@ -31,20 +31,8 @@ services:
       APP_CIDR: ${ML_PROD_NET:?required}
       CONNECTOR_CIDR: ${ML_PROD_GATEWAY:?required}
       ARCHIVE_ENABLED: ${ML_ARCHIVE:-false}
-      PGBACKREST_PG1_PATH: /var/lib/postgresql/data
-      PGBACKREST_REPO1_TYPE: s3
-      PGBACKREST_REPO1_PATH: /mercanlink/prod
-      PGBACKREST_REPO1_S3_URI_STYLE: path
-      PGBACKREST_REPO1_S3_REGION: auto
-      PGBACKREST_REPO1_S3_ENDPOINT: ${ML_ENDPOINT:-}
-      PGBACKREST_REPO1_S3_BUCKET: ${ML_BUCKET:-}
-      PGBACKREST_REPO1_S3_KEY: ${ML_ACCESS:-}
-      PGBACKREST_REPO1_S3_KEY_SECRET: ${ML_SECRET:-}
-      PGBACKREST_REPO1_CIPHER_TYPE: aes-256-cbc
-      PGBACKREST_REPO1_CIPHER_PASS: ${ML_CIPHER:-}
-      PGBACKREST_REPO1_RETENTION_FULL_TYPE: time
-      PGBACKREST_REPO1_RETENTION_FULL: "30"
     volumes:
+      - ${ML_ARCHIVE_DIR:?required}:/archive-config:ro
       - prod_data:/var/lib/postgresql/data
       - ${ML_TLS:?required}/prod:/tls:ro
     ports:

@@ -1,0 +1,13 @@
+Port 2222
+HostKey /keys/host
+AuthorizedKeysFile /etc/ssh/authorized_keys
+AllowUsers archive
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+DisableForwarding yes
+PermitTTY no
+ChrootDirectory /srv
+ForceCommand internal-sftp -d /data -u 077
+Subsystem sftp internal-sftp

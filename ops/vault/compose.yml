@@ -1,0 +1,12 @@
+services:
+  archive:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${VAULT_BIND:?private address}:21544:2222"
+    volumes:
+      - ./keys/host:/keys/host:ro
+      - ./keys/authorized_keys:/etc/ssh/authorized_keys:ro
+      - archive:/srv/data
+volumes:
+  archive:
